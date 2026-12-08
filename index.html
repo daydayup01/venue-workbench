@@ -1,0 +1,2686 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
+<title>场地收集工作台</title>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='14' fill='%231a6ee0'/%3E%3Cpath d='M32 12c-8.3 0-15 6.7-15 15 0 11.3 15 25 15 25s15-13.7 15-25c0-8.3-6.7-15-15-15z' fill='%23fff'/%3E%3Ccircle cx='32' cy='26.5' r='5.5' fill='%231a6ee0'/%3E%3C/svg%3E">
+<meta name="description" content="踩点记录 · 图文地点混排 · 一键导航">
+<meta property="og:title" content="踩点记录 · 场地收集工作台">
+<meta property="og:description" content="图文 + 地点导航，点开即看">
+<meta name="theme-color" content="#1a6ee0">
+<style>
+  :root {
+    --bg: #F7F5F2;
+    --card: #ffffff;
+    --accent: #2F6B4F;
+    --accent-deep: #24523D;
+    --accent-weak: #E8F0EA;
+    --text: #1F1E1C;
+    --text-2: #6E6A63;
+    --text-3: #9C978F;
+    --line: #ECE9E4;
+    --danger: #C0392B;
+    --radius: 16px;
+    --shadow-card: 0 1px 2px rgba(31,30,28,.04), 0 4px 14px rgba(31,30,28,.05);
+  }
+  * { margin: 0; padding: 0; box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+  /* 禁止浏览器原生拖动图片：点图时轻微位移会触发原生 drag，进而误弹拖拽提示 */
+  img, video { -webkit-user-drag: none; -webkit-user-select: none; user-select: none; }
+  /* 视口锁定：整页固定，只有列表内部滚动，浏览器地址栏不再被滑动呼出 */
+  html, body {
+    position: fixed; inset: 0; width: 100%; height: 100%;
+    overflow: hidden; overscroll-behavior: none;
+    touch-action: pan-y;
+  }
+  body {
+    font-family: -apple-system, BlinkMacSystemFont, "PingFang SC", "Microsoft YaHei", sans-serif;
+    background: var(--bg); color: var(--text);
+    max-width: 640px; margin: 0 auto;
+    display: flex; flex-direction: column;
+  }
+  button { font-family: inherit; border: none; background: none; cursor: pointer; }
+  input, textarea, select { font-family: inherit; outline: none; }
+
+  /* ===== 顶部不再有标题块：模式切换 / 搜索 / 筛选都是轻量卡片，与记录卡同一套语言 ===== */
+  .mode-switch { display: flex; background: #EAE6E0; border-radius: 12px; padding: 3px; box-shadow: inset 0 1px 2px rgba(31,30,28,.05); }
+  .mode { flex: 1; text-align: center; font-size: 13.5px; color: var(--text-2); padding: 8px 0; border-radius: 9px; transition: all .15s; }
+  .mode.active { background: #fff; color: var(--text); font-weight: 500; box-shadow: 0 1px 3px rgba(31,30,28,.1); }
+  .pub-badge { display: inline-block; font-size: 10.5px; color: #2F6B4F; background: #E8F0EA; border-radius: 6px; padding: 2px 7px; margin-left: 6px; vertical-align: 2px; font-weight: 500; }
+
+  /* ===== 列表工具条（模式切换 + 搜索 + 筛选，与列表同底色） ===== */
+  .list-tools {
+    flex-shrink: 0; background: var(--bg);
+    padding: calc(env(safe-area-inset-top, 0px) + 12px) 14px 2px;
+    display: flex; flex-direction: column; gap: 10px;
+  }
+  .search-box {
+    background: #fff; border-radius: 12px;
+    display: flex; align-items: center; padding: 10px 12px; gap: 8px;
+    border: 1px solid var(--line);
+  }
+  .search-box svg { flex-shrink: 0; }
+  .search-box input { flex: 1; border: none; background: none; font-size: 14.5px; color: var(--text); }
+  .search-box input::placeholder { color: var(--text-3); }
+  .tabs { display: flex; gap: 7px; overflow-x: auto; white-space: nowrap; scrollbar-width: none; padding-bottom: 2px; }
+  .tabs::-webkit-scrollbar { display: none; }
+  .tab {
+    font-size: 12.5px; color: var(--text-2); padding: 6px 14px; border-radius: 20px;
+    background: #fff; border: 1px solid var(--line); flex-shrink: 0; transition: all .15s;
+  }
+  .tab.active { color: #fff; font-weight: 600; background: var(--accent); border-color: var(--accent); box-shadow: 0 3px 10px rgba(47,107,79,.22); }
+
+  /* ===== 列表 ===== */
+  #list { flex: 1; overflow-y: auto; overscroll-behavior: contain; -webkit-overflow-scrolling: touch; padding: 14px 16px 92px; display: flex; flex-direction: column; gap: 14px; }
+  #list::-webkit-scrollbar { width: 0; }
+  #footLinks { flex-shrink: 0; text-align: center; padding: 0 0 calc(env(safe-area-inset-bottom, 0px) + 10px); }
+  #footLinks span { font-size: 12px; color: var(--text-3); padding: 6px 12px; }
+  #footLinks { display: flex; align-items: center; justify-content: center; gap: 2px; flex-wrap: wrap; }
+  .note-card {
+    background: var(--card); border-radius: var(--radius);
+    padding: 16px; display: flex; gap: 12px; cursor: pointer;
+    box-shadow: 0 1px 2px rgba(31,30,28,.04), 0 4px 14px rgba(31,30,28,.05);
+    transition: transform .12s ease, box-shadow .12s ease;
+    border: 1px solid rgba(31,30,28,.04);
+  }
+  .note-card:active { transform: scale(.98); }
+  .note-main { flex: 1; min-width: 0; display: flex; flex-direction: column; }
+  .note-title { font-size: 15.5px; font-weight: 500; line-height: 1.4; margin-bottom: 6px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; letter-spacing: .2px; }
+  .note-loc { display: flex; align-items: flex-start; gap: 4px; font-size: 12.5px; color: var(--text-2); margin-bottom: 4px; line-height: 1.45; }
+  .note-loc svg { flex-shrink: 0; margin-top: 1.5px; }
+  .note-field { font-size: 12.5px; color: var(--text-2); margin-bottom: 3px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .note-foot { display: flex; justify-content: space-between; align-items: center; margin-top: auto; padding-top: 9px; }
+  .note-meta { font-size: 11.5px; color: var(--text-3); }
+  .note-meta-row { display: flex; align-items: center; gap: 6px; margin-top: 8px; flex-wrap: wrap; }
+  .note-time { font-size: 11.5px; color: var(--text-3); margin-right: 2px; }
+  .note-badges { display: flex; gap: 5px; }
+  .badge { font-size: 11px; padding: 2.5px 8px; border-radius: 6px; background: #F7EDE4; color: #8A5A33; font-weight: 500; }
+  .badge.gray { background: #f1f2f5; color: var(--text-2); }
+  .note-cover { width: 82px; height: 82px; border-radius: 12px; object-fit: cover; flex-shrink: 0; background: #f5f5f5; align-self: center; }
+  /* 左滑露出操作 */
+  #list .swipe-row { position: relative; border-radius: var(--radius); overflow: hidden; flex-shrink: 0; }
+  #list:not(.sortable) .swipe-row { touch-action: pan-y; }
+  #list.sortable .swipe-row { overflow: visible; }
+  .swipe-actions { position: absolute; top: 0; right: 0; bottom: 0; display: flex; }
+  .swipe-btn {
+    width: 76px; border: none; color: #fff; font-size: 13px; line-height: 1.3; text-align: center;
+    display: flex; align-items: center; justify-content: center; padding: 0 6px;
+  }
+  .swipe-btn.go { background: var(--accent); }
+  .swipe-btn.del { background: var(--danger); }
+  .swipe-row .note-card { position: relative; z-index: 1; }
+  .swipe-row.swiping .note-card { transition: none; }
+  .card-more {
+    width: 22px; margin-right: -10px; flex-shrink: 0; align-self: center;
+    display: flex; align-items: center; justify-content: center;
+    color: var(--text-3); font-size: 15px; letter-spacing: -1px;
+  }
+  /* 撤销条 */
+  .undo-bar {
+    position: fixed; left: 50%; transform: translateX(-50%) translateY(24px);
+    bottom: calc(env(safe-area-inset-bottom, 0px) + 22px); z-index: 180;
+    display: flex; align-items: center; gap: 16px; max-width: calc(100% - 32px);
+    background: #2C2C2A; color: #fff; border-radius: 12px; padding: 12px 15px;
+    font-size: 13px; opacity: 0; pointer-events: none; transition: opacity .18s, transform .18s;
+  }
+  .undo-bar.show { opacity: 1; transform: translateX(-50%) translateY(0); pointer-events: auto; }
+  .undo-bar span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .undo-bar button { color: #9FE1CB; font-size: 13px; font-weight: 500; flex-shrink: 0; }
+  /* 底部动作表 */
+  .sheet-wrap { position: fixed; inset: 0; z-index: 200; display: none; }
+  .sheet-wrap.show { display: block; }
+  .sheet-mask { position: absolute; inset: 0; background: rgba(31,30,28,.34); }
+  .sheet {
+    position: absolute; left: 0; right: 0; bottom: 0; background: var(--card);
+    border-radius: 18px 18px 0 0; padding: 8px 12px calc(env(safe-area-inset-bottom, 0px) + 10px);
+    transform: translateY(101%); transition: transform .22s ease;
+  }
+  .sheet-wrap.show .sheet { transform: translateY(0); }
+  .sheet-title { font-size: 12.5px; color: var(--text-2); text-align: center; padding: 9px 6px 11px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .sheet-item { padding: 14px 8px; font-size: 15px; text-align: center; border-top: 1px solid var(--line); }
+  .sheet-item.danger { color: var(--danger); }
+  .sheet-item.sheet-cancel { margin-top: 8px; background: #EFECE7; border-radius: 12px; border-top: none; font-weight: 500; }
+  /* 电脑端：动作表收成居中小浮层，不铺满整屏 */
+  @media (min-width: 680px) {
+    .sheet {
+      left: 50%; right: auto; width: 400px; bottom: 28px; border-radius: 16px;
+      transform: translate(-50%, 130%); box-shadow: 0 10px 34px rgba(31,30,28,.16);
+      padding: 6px 12px 12px;
+    }
+    .sheet-wrap.show .sheet { transform: translate(-50%, 0); }
+    .sheet-item { padding: 12px 10px; font-size: 14.5px; border-radius: 10px; cursor: pointer; }
+    .sheet-item:not(.sheet-cancel):hover { background: #F3F0EB; }
+    .sheet-title { padding: 12px 6px 6px; }
+    #list .note-card:hover { box-shadow: 0 2px 4px rgba(31,30,28,.06), 0 10px 24px rgba(31,30,28,.09); }
+    .swipe-btn:hover { filter: brightness(1.06); }
+  }
+  .grp { display: flex; align-items: center; gap: 8px; padding: 2px 2px 0; }
+  .grp:first-child { padding-top: 0; }
+  .grp-dot { width: 6px; height: 6px; border-radius: 50%; background: var(--accent); flex-shrink: 0; }
+  .grp-label { font-size: 12.5px; color: var(--text-2); letter-spacing: .2px; }
+  .grp-count { margin-left: auto; font-size: 11.5px; color: var(--text-3); }
+  .empty { text-align: center; padding: 80px 20px; color: var(--text-3); }
+  .empty .ico { font-size: 44px; margin-bottom: 12px; }
+  .empty p { font-size: 14px; line-height: 1.8; }
+
+  .fab-wrap { position: fixed; bottom: 28px; right: 20px; z-index: 60; }
+  @media (min-width: 680px) { .fab-wrap { right: calc(50% - 320px + 20px); } }
+  .fab {
+    width: 56px; height: 56px; border-radius: 50%;
+    background: var(--accent); color: #fff; font-size: 28px;
+    display: flex; align-items: center; justify-content: center;
+    box-shadow: 0 8px 22px rgba(47,107,79,.34);
+    transition: transform .12s ease;
+  }
+  .fab:active { transform: scale(.92); }
+
+  /* 全局滚动条隐形化 */
+  ::-webkit-scrollbar { width: 0; height: 0; }
+
+  /* ===== 遮罩页 ===== */
+  .page-mask {
+    position: fixed; inset: 0; z-index: 100; background: var(--bg);
+    display: none; flex-direction: column;
+    max-width: 640px; margin: 0 auto;
+  }
+  .page-mask.show { display: flex; }
+  .page-header {
+    display: flex; align-items: center; justify-content: space-between;
+    padding: calc(env(safe-area-inset-top, 0px) + 12px) 14px 10px;
+    background: var(--bg); position: sticky; top: 0; z-index: 5;
+  }
+  .page-header .title { font-size: 17px; font-weight: 600; }
+  .ph-btn { font-size: 15px; color: var(--accent); padding: 6px 10px; }
+  .ph-btn.text { color: var(--text); }
+  .page-body { flex: 1; overflow-y: auto; overscroll-behavior: contain; -webkit-overflow-scrolling: touch; padding: 16px 16px 40px; }
+
+  /* ===== 表单 ===== */
+  .form-card { background: var(--card); border-radius: var(--radius); padding: 18px 16px; margin-bottom: 14px; }
+  .field-label { font-size: 12px; color: var(--text-3); margin-bottom: 7px; letter-spacing: .3px; }
+  .field-hint { font-size: 12px; color: var(--text-3); line-height: 1.75; margin-bottom: 12px; }
+  .field-title-input { width: 100%; border: none; background: none; font-size: 19px; font-weight: 500; color: var(--text); padding: 0; }
+  .field-title-input::placeholder { color: var(--text-3); font-weight: 400; }
+  .form-row { display: flex; align-items: flex-start; padding: 12px 0; border-bottom: 1px solid var(--line); gap: 10px; }
+  .form-row:last-child { border-bottom: none; }
+  .form-label { width: 74px; flex-shrink: 0; font-size: 15px; padding-top: 2px; color: var(--text); }
+  .form-row input[type=text], .form-row textarea {
+    flex: 1; border: none; font-size: 15px; background: none; width: 100%;
+  }
+  .mini-btn {
+    font-size: 13px; color: var(--accent); background: var(--accent-weak);
+    padding: 5px 10px; border-radius: 6px; flex-shrink: 0; white-space: nowrap;
+  }
+  .mini-btn.gray { color: var(--text-2); background: #f2f2f2; }
+  .kv-row { display: flex; align-items: center; gap: 8px; padding: 8px 0; border-bottom: 1px dashed var(--line); }
+  .kv-row input { border: none; background: none; font-size: 14px; padding: 4px 0; }
+  .kv-key { width: 90px; flex-shrink: 0; border-bottom: 1px solid #eee; }
+  .kv-val { flex: 1; border-bottom: 1px solid #eee; }
+  .kv-del { color: var(--text-3); font-size: 17px; padding: 2px 6px; flex-shrink: 0; }
+
+  /* ===== 图文混排编辑器 ===== */
+  #blkList { display: flex; flex-direction: column; gap: 14px; padding: 2px 0 0; }
+  .blk-text textarea {
+    width: 100%; border: none; background: none; resize: none;
+    font-size: 15px; line-height: 1.8; min-height: 88px; overflow: hidden; padding: 0;
+  }
+  .blk-grid, .d-grid {
+    display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px;
+  }
+  .blk-thumb, .d-thumb {
+    position: relative; aspect-ratio: 1; border-radius: 10px; overflow: hidden;
+    background: #f5f5f5; cursor: pointer;
+  }
+  #detailPage .d-thumb { border-radius: 12px; }
+  .blk-thumb.sel { outline: 2px solid var(--accent); outline-offset: 1px; }
+  .insert-line {
+    height: 0; position: relative; margin: 0; z-index: 3; pointer-events: none;
+  }
+  .insert-line::before {
+    content: ""; position: absolute; left: 0; right: 0; top: -1px;
+    height: 2px; background: var(--accent); border-radius: 2px;
+  }
+  .insert-line::after {
+    content: "＋ 在这后面插入"; position: absolute; right: 0; top: -19px;
+    font-size: 11px; color: #fff; background: var(--accent);
+    padding: 1px 6px; line-height: 1.4; border-radius: 3px;
+  }
+  .blk-thumb img, .d-thumb img {
+    width: 100%; height: 100%; object-fit: cover; display: block;
+  }
+  .vid-thumb {
+    position: absolute; inset: 0; background: linear-gradient(135deg, #3a3f4a, #23262d);
+    color: #fff; display: flex; align-items: center; justify-content: center;
+    font-size: 26px; text-shadow: 0 2px 6px rgba(0,0,0,.5);
+  }
+  .thumb-tag {
+    position: absolute; left: 4px; bottom: 4px; background: rgba(0,0,0,.55); color: #fff;
+    font-size: 10px; padding: 1px 5px; border-radius: 3px; pointer-events: none;
+  }
+  .blk-tools { position: absolute; top: 3px; right: 3px; display: flex; gap: 3px; }
+  .blk-tools button {
+    width: 19px; height: 19px; border-radius: 50%; font-size: 11px; line-height: 1;
+    background: rgba(0,0,0,.45); color: #fff; display: flex; align-items: center; justify-content: center;
+  }
+  .blk-loc {
+    display: flex; align-items: center; gap: 8px;
+    background: var(--accent-weak); border: 1px solid #cfe0f7;
+    border-radius: 8px; padding: 10px 10px; cursor: pointer; font-size: 14px;
+  }
+  .blk-loc:active { background: #dbe9fb; }
+  .blk-loc .loc-name { flex: 1; font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .blk-loc .loc-edit { font-size: 11px; color: var(--accent); flex-shrink: 0; }
+  .blk-loc .blk-tools { position: static; margin-left: 2px; }
+  .blk-loc .blk-tools button { background: rgba(47,107,79,.22); }
+
+  .blk-insert {
+    display: flex; align-items: center; gap: 6px; color: var(--text-3); font-size: 12px;
+    padding: 2px 0;
+  }
+  .blk-insert::before, .blk-insert::after { content: ""; flex: 1; height: 1px; background: var(--line); }
+  .blk-insert button { font-size: 13px; color: var(--accent); background: var(--accent-weak); padding: 4px 10px; border-radius: 6px; }
+  .editor-toolbar {
+    display: flex; gap: 8px; padding: 16px 0 0; border-top: 1px solid var(--line);
+    margin: 16px 0 0; overflow-x: auto; scrollbar-width: none;
+  }
+  .editor-toolbar::-webkit-scrollbar { display: none; }
+
+  .editor-toolbar button {
+    font-size: 13px; color: var(--accent); background: var(--accent-weak);
+    padding: 9px 14px; border-radius: 9px; flex-shrink: 0; white-space: nowrap;
+  }
+
+  /* ===== 地图选点 & 地点卡片 ===== */
+  #mapPicker { height: 48vh; width: 100%; background: #e8e8e8; }
+  .map-search { display: flex; gap: 8px; padding: 10px 0; }
+  .map-search input {
+    flex: 1; border: none; background: #f4f4f4; border-radius: 8px;
+    padding: 9px 12px; font-size: 14px;
+  }
+  .map-search button {
+    font-size: 14px; color: #fff; background: var(--accent);
+    padding: 0 16px; border-radius: 8px;
+  }
+  #mapPoiList { max-height: 22vh; overflow-y: auto; background: var(--card); border-radius: 8px; }
+  #mapPoiList .poi {
+    padding: 10px 12px; border-bottom: 1px solid var(--line); cursor: pointer; font-size: 14px;
+  }
+  #mapPoiList .poi:active { background: var(--accent-weak); }
+  #mapPoiList .poi .addr { font-size: 12px; color: var(--text-3); margin-top: 2px; }
+  #mapTip { font-size: 13px; color: var(--accent); padding: 10px 2px; min-height: 20px; line-height: 1.5; }
+  .loc-card {
+    background: var(--card); border-radius: 14px; overflow: hidden; margin: 12px 0 4px; cursor: pointer;
+    box-shadow: var(--shadow-card); border: 1px solid rgba(31,30,28,.04);
+  }
+  .loc-card img { width: 100%; height: 150px; object-fit: cover; display: block; }
+  .loc-card .loc-line { display: flex; align-items: center; gap: 6px; padding: 11px 13px; font-size: 13px; color: var(--text-2); }
+  .field-line { font-size: 15px; line-height: 2; word-break: break-all; }
+  .field-line .k { color: var(--text-2); margin-right: 8px; }
+
+  /* ===== 详情 ===== */
+  #detailPage { background: #fff; }
+  #detailPage .page-header { background: #fff; border-bottom: 1px solid var(--line); }
+  #detailPage .page-body { background: #fff; }
+  .d-title { font-size: 20px; font-weight: 700; padding: 12px 2px 4px; line-height: 1.35; letter-spacing: .2px; }
+  .d-time { font-size: 12px; color: var(--text-3); padding: 0 2px 8px; }
+  .d-loc {
+    display: flex; align-items: center; gap: 6px; font-size: 14px; color: var(--text-2);
+    padding: 6px 2px 12px; border-bottom: 1px solid var(--line);
+  }
+  .d-content { padding: 16px 2px 0; display: flex; flex-direction: column; gap: 14px; }
+  .d-note { font-size: 15px; line-height: 1.85; white-space: pre-wrap; word-break: break-word; color: var(--text); }
+  .kv-table { background: var(--card); border-radius: var(--radius); padding: 4px 14px; margin: 12px 0; }
+  .kv-line { display: flex; padding: 11px 0; border-bottom: 1px solid var(--line); font-size: 14px; gap: 10px; }
+  .kv-line:last-child { border-bottom: none; }
+  .kv-line .k { width: 90px; flex-shrink: 0; color: var(--text-2); }
+  .kv-line .v { flex: 1; white-space: pre-wrap; word-break: break-all; }
+  .d-fields { padding: 4px 2px; }
+
+  /* ===== 图片查看器 ===== */
+  #viewer {
+    position: fixed; inset: 0; z-index: 300; background: rgba(0,0,0,.92);
+    display: none; align-items: center; justify-content: center;
+  }
+  #viewer.show { display: flex; }
+  #viewer img, #viewer video { max-width: 100vw; max-height: 88vh; }
+  #viewer .close {
+    position: absolute; top: calc(env(safe-area-inset-top,0px) + 14px); right: 18px;
+    color: #fff; font-size: 26px; z-index: 2;
+  }
+  .viewer-nav {
+    position: absolute; top: 50%; transform: translateY(-50%);
+    width: 52px; height: 76px; color: #fff; font-size: 38px; line-height: 1;
+    display: none; align-items: center; justify-content: center;
+    background: rgba(0,0,0,.35); border-radius: 12px; z-index: 2; user-select: none;
+  }
+  .viewer-nav.prev { left: 8px; }
+  .viewer-nav.next { right: 8px; }
+  .viewer-nav.show { display: flex; }
+  .viewer-counter {
+    position: absolute; top: calc(env(safe-area-inset-top,0px) + 18px); left: 50%;
+    transform: translateX(-50%); color: #fff; font-size: 14px; z-index: 2;
+    background: rgba(0,0,0,.4); padding: 3px 14px; border-radius: 12px;
+  }
+
+  .note-card.dragging {
+    opacity: .92; box-shadow: 0 10px 28px rgba(0,0,0,.28);
+    position: relative; z-index: 5;
+    border: 1.5px dashed var(--accent);
+    transition: none; cursor: grabbing;
+  }
+  #list .note-card { transition: transform .18s ease; }
+  #list[data-sorting] .note-card.dragging { transition: none; }
+  #list.sortable .note-card { cursor: default; }
+  /* 拖拽期间关闭过渡，卡片完全跟手（Sortable 自身的交换动画不受影响） */
+  #list.drag-active .note-card { transition: none !important; -webkit-user-select: none; user-select: none; }
+  #list.sortable .note-card { cursor: grab; }
+  #list.sortable { -webkit-user-select: none; user-select: none; }
+  .sortable-ghost { opacity: .35; background: var(--accent-weak); }
+  .sortable-chosen { box-shadow: 0 4px 16px rgba(0,0,0,.14); }
+  .sortable-drag { cursor: grabbing; }
+
+  #toast {
+    position: fixed; left: 50%; bottom: 90px; transform: translateX(-50%);
+    background: rgba(0,0,0,.75); color: #fff; font-size: 14px;
+    padding: 10px 18px; border-radius: 8px; z-index: 500;
+    opacity: 0; pointer-events: none; transition: opacity .25s;
+    max-width: 80vw; text-align: center;
+  }
+  #toast.show { opacity: 1; }
+
+  #editPage.dropping::after {
+    content: "松手即插入图片 / 视频";
+    position: absolute; inset: 12px; border: 2px dashed var(--accent); border-radius: 18px;
+    background: rgba(247,245,242,.94); color: var(--accent); font-size: 15px; font-weight: 500;
+    display: flex; align-items: center; justify-content: center; z-index: 60; pointer-events: none;
+  }
+  .tip-line { font-size: 12.5px; color: var(--text-2); line-height: 1.8; background: #EFECE7;
+    border-left: 2px solid var(--accent); border-radius: 8px; padding: 11px 13px; margin-top: 4px; }
+  .storage-bar { font-size: 12px; color: var(--text-3); text-align: center; padding: 6px 0 0; }
+</style>
+</head>
+<body>
+
+<!-- ============ 主列表 ============ -->
+<div class="list-tools">
+  <div class="mode-switch" id="modeSwitch">
+    <div class="mode active" data-mode="mine">我的记录</div>
+    <div class="mode" data-mode="pub">已发布<span id="pubCnt"></span></div>
+  </div>
+  <div class="search-box">
+    <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#9C978F" stroke-width="2"><circle cx="11" cy="11" r="7"/><line x1="21" y1="21" x2="16.5" y2="16.5"/></svg>
+    <input id="searchInput" placeholder="搜索标题、地址、内容">
+  </div>
+  <div class="tabs" id="tabs">
+    <div class="tab active" data-tab="all">全部</div>
+    <div class="tab" data-tab="media">图片与视频</div>
+    <div class="tab" data-tab="loc">带定位</div>
+    <div class="tab" data-tab="note">纯文字</div>
+  </div>
+</div>
+<div id="list"></div>
+<div id="footLinks"><span id="btnBackup">数据管理 · 备份 · 发布 · 设置</span><span id="verTag" style="font-size:11px;color:var(--text-3);opacity:.75"></span></div>
+<div class="fab-wrap"><button class="fab" id="btnAdd">＋</button></div>
+
+<!-- ============ 编辑页 ============ -->
+<div class="page-mask" id="editPage">
+  <div class="page-header">
+    <button class="ph-btn text" id="editBack">取消</button>
+    <div class="title" id="editTitle">新建记录</div>
+    <button class="ph-btn" id="editSave">保存</button>
+  </div>
+  <div class="page-body">
+    <div class="form-card">
+      <div class="field-label">标题</div>
+      <input type="text" id="fTitle" class="field-title-input" placeholder="如：十八洞村【英鹏餐馆】">
+    </div>
+
+    <div class="form-card">
+      <div class="field-label">正文</div>
+      <div class="field-hint">文字、图片、视频、地点自由混排，顺序即展示顺序</div>
+      <div id="blkList"></div>
+      <div class="editor-toolbar">
+        <button id="tbText">＋文字</button>
+        <button id="tbImage">🖼 插入图片</button>
+        <button id="tbVideo">🎬 插入视频</button>
+        <button id="tbLoc">📍 插入地点</button>
+      </div>
+      <input type="file" id="blkImgInput" accept="image/*" multiple hidden>
+      <input type="file" id="blkVidInput" accept="video/*" hidden>
+    </div>
+    <div class="tip-line">图片视频保存在你浏览器本地（不上传服务器）。电脑上可直接「复制粘贴」（Ctrl / ⌘ + V），或把文件拖进这个页面；「插入地点」可搜索任意城市的场地。</div>
+  </div>
+</div>
+
+<!-- ============ 详情页 ============ -->
+<div class="page-mask" id="detailPage">
+  <div class="page-header">
+    <button class="ph-btn text" id="dBack">‹ 返回</button>
+    <div style="display:flex;gap:2px;align-items:center">
+      <button class="ph-btn" id="dShareBtn" style="display:none">🔗</button>
+      <button class="ph-btn" id="dMore">⋯</button>
+      <button class="ph-btn" id="dEdit">编辑</button>
+    </div>
+  </div>
+  <div class="page-body" id="dBody"></div>
+</div>
+
+<!-- ============ 地图选点 ============ -->
+<div class="page-mask" id="mapPage">
+  <div class="page-header">
+    <button class="ph-btn text" id="mapCancel">取消</button>
+    <div class="title">选择位置</div>
+    <button class="ph-btn" id="mapConfirm">确定</button>
+  </div>
+  <div class="page-body" style="display:flex;flex-direction:column;padding:4px 14px 20px">
+    <div class="map-search">
+      <input id="mapSearchInput" placeholder="搜索任意地点，如：广州塔">
+      <button id="btnGeoQuick">📍</button>
+      <button id="mapSearchBtn">搜索</button>
+    </div>
+    <div id="mapTip">点击地图任意位置选点，或搜索地点后点选结果</div>
+    <div id="mapPicker"></div>
+    <div id="mapPoiList" style="margin-top:8px"></div>
+  </div>
+</div>
+
+<!-- ============ 数据管理 ============ -->
+<div class="page-mask" id="backupPage">
+  <div class="page-header">
+    <button class="ph-btn text" id="bBack">‹ 返回</button>
+    <div class="title">发布与数据</div>
+    <div style="width:60px"></div>
+  </div>
+  <div class="page-body">
+    <div class="form-card">
+      <div class="form-row" style="border-bottom:1px solid var(--line)">
+        <div class="form-label">账号</div>
+        <div style="flex:1;font-size:12.5px;color:var(--text-2);line-height:1.7" id="acctStatus">未登录</div>
+      </div>
+      <div id="acctGuest">
+        <div class="form-row"><div class="form-label">邮箱</div><input type="email" id="acctEmail" placeholder="you@example.com" autocomplete="username"></div>
+        <div class="form-row"><div class="form-label">密码</div><input type="password" id="acctPass" placeholder="至少 6 位" autocomplete="current-password"></div>
+        <div class="form-row" style="border-bottom:none;gap:10px">
+          <button class="mini-btn" id="btnLogin">登录</button>
+          <button class="mini-btn" id="btnSignup">注册</button>
+        </div>
+      </div>
+      <div id="acctUser" style="display:none">
+        <div class="form-row" style="border-bottom:1px solid var(--line)">
+          <div class="form-label">身份</div>
+          <div style="flex:1;font-size:12.5px;color:var(--text-2);line-height:1.7" id="acctRole">普通成员</div>
+        </div>
+        <div class="form-row" id="acctScope" style="display:none">
+          <div class="form-label">查看范围</div>
+          <select id="acctScopeSel" style="flex:1;border:none;background:none;font-size:14px;color:var(--text)">
+            <option value="mine">只显示我的记录</option>
+            <option value="all">全部成员的记录</option>
+          </select>
+        </div>
+        <div class="form-row" style="border-bottom:1px solid var(--line)">
+          <button class="mini-btn" id="btnMigrate">把云端现有内容迁到我的账号</button>
+        </div>
+        <div class="form-row" style="border-bottom:none">
+          <button class="mini-btn" id="btnLogout">退出登录</button>
+        </div>
+      </div>
+    </div>
+
+    <div class="form-card">
+      <div class="form-row" style="border-bottom:1px solid var(--line); cursor:pointer" id="btnPublish">
+        <div class="form-label">发布内容</div>
+        <div style="flex:1;font-size:13px;color:var(--text-2)">配好腾讯云后一键直传云端，访客打开链接立即看到最新内容</div>
+      </div>
+      <div class="form-row" style="border-bottom:1px solid var(--line); cursor:pointer" id="btnExport">
+        <div class="form-label">导出备份</div>
+        <div style="flex:1;font-size:13px;color:var(--text-2)">全部数据（含图片视频）打包为 .json 文件下载</div>
+      </div>
+      <div class="form-row" style="cursor:pointer" id="btnImport">
+        <div class="form-label">导入备份</div>
+        <div style="flex:1;font-size:13px;color:var(--text-2)">从 .json 备份文件恢复（合并导入）</div>
+      </div>
+    </div>
+
+    <div class="form-card">
+      <div class="form-row" style="border-bottom:1px solid var(--line)">
+        <div class="form-label">存储服务</div>
+        <select id="cloudProviderSel" style="flex:1;border:none;background:none;font-size:14px;color:var(--text)">
+          <option value="supabase">Supabase（免费方案，默认）</option>
+          <option value="cos">腾讯云 COS</option>
+        </select>
+      </div>
+      <div class="form-row"><div class="form-label">项目地址</div><input type="text" id="supaUrl" placeholder="https://xxxx.supabase.co"></div>
+      <div class="form-row"><div class="form-label">公开密钥</div><input type="text" id="supaKey" placeholder="anon public key（一长串）"></div>
+      <div class="form-row">
+        <div class="form-label">存储桶</div>
+        <input type="text" id="supaBucket" placeholder="venue">
+        <button class="mini-btn" id="btnSaveSupa">保存</button>
+      </div>
+      <div class="form-row" style="border-bottom:1px solid var(--line)">
+        <div class="form-label">云端发布</div>
+        <div style="flex:1;font-size:12px;color:var(--text-3);line-height:1.8">当前默认使用 Supabase（免费方案）：在 supabase.com 注册 → 建一个公开桶 → Project Settings → API 里复制 Project URL 与 anon public key 填到上面，并在桶的 Policies 里允许上传。如需切回腾讯云 COS，把「存储服务」改为 COS 再填它的四个值即可。</div>
+      </div>
+      <div class="form-row"><div class="form-label">SecretId</div><input type="text" id="cosId" placeholder="已内置，无需填写（换自己密钥时才填）"></div>
+      <div class="form-row"><div class="form-label">SecretKey</div><input type="text" id="cosKey" placeholder="已内置，无需填写（换自己密钥时才填）"></div>
+      <div class="form-row"><div class="form-label">存储桶</div><input type="text" id="cosBucket" placeholder="已内置，无需填写"></div>
+      <div class="form-row">
+        <div class="form-label">地域</div>
+        <input type="text" id="cosRegion" placeholder="已内置，无需填写">
+        <button class="mini-btn" id="btnSaveCos">保存</button>
+      </div>
+    </div>
+
+    <div class="form-card">
+      <div class="form-row">
+        <div class="form-label">高德Key</div>
+        <input type="text" id="amapKey" placeholder="选填，用于定位自动转地名" style="border:none">
+        <button class="mini-btn" id="btnSaveKey">保存</button>
+      </div>
+      <div class="tip-line" style="padding-top:0">申请方式：lbs.amap.com → 控制台 → 应用管理 → 创建应用 → 添加Key，服务平台选「Web服务」。免费，每天5000次足够用。填好后「取当前位置」会自动显示如「广州市白云区××路」的地名。</div>
+    </div>
+
+    <div class="tip-line">⚠️ 我的记录存放在当前浏览器中：换浏览器/换设备/清缓存都会丢失，请定期导出备份。访客看到的是「已发布」内容（服务器上的 data.json），与本地数据互相独立。</div>
+    <div class="storage-bar" id="storageInfo"></div>
+  </div>
+</div>
+<input type="file" id="importFile" accept=".json" style="display:none">
+
+<div id="viewer"><span class="close" id="viewerClose">✕</span><span class="viewer-counter" id="viewerCounter"></span><button class="viewer-nav prev" id="viewerPrev">‹</button><button class="viewer-nav next" id="viewerNext">›</button><div id="viewerContent"></div></div>
+<div class="undo-bar" id="undoBar"><span id="undoMsg"></span><button id="undoBtn">撤销</button></div>
+<div class="sheet-wrap" id="sheetWrap">
+  <div class="sheet-mask" id="sheetMask"></div>
+  <div class="sheet" id="sheet"></div>
+</div>
+<div id="toast"></div>
+
+<script>
+/* ================================================================
+   场地收集工作台 · 纯前端 · IndexedDB 本地存储 · 发布快照机制
+   内容模型：content = [{type:'text',text}, {type:'image',blob}, {type:'video',blob}]
+   ================================================================ */
+const DB_NAME = 'venue_workbench', DB_VER = 1;
+const DEFAULT_AMAP_KEY = '81802fb5b4b9110ce03290fa7e07bb94'; // 内置高德Key（Web服务），⋯里可覆盖
+const DEFAULT_COS_ID = '';   // 腾讯云 SecretId（已停用，如要启用请到「数据管理」里填写）
+const DEFAULT_COS_KEY = '';  // 腾讯云 SecretKey（不在页面内置，避免泄露）
+const DEFAULT_COS_BUCKET = '123123-1483898953';// 存储桶名称
+const DEFAULT_COS_REGION = 'ap-guangzhou';// 地域，如 ap-guangzhou
+// Supabase 存储（免费方案，默认使用）：项目地址 / anon 公开密钥 / 存储桶
+const DEFAULT_SUPA_URL = 'https://oxzxagyzeixpwlnwsgqw.supabase.co';
+const DEFAULT_SUPA_KEY = 'sb_publishable_BLQunm74btKZE_KIAsKNsg_aX4Yr81p';
+// 账号模式（L2）：迁移到 notes 表后由小匠改成 true 并重新部署
+const USE_NOTES_DB = true;
+const DEFAULT_ACCOUNT_EMAIL = '510429074@qq.com';   // 默认账号邮箱（可在「数据管理」里改）
+const DEFAULT_SUPA_BUCKET = 'venue';
+// 静态模式：优先读取与页面同目录的 data.json，图片视频同源放在 media/ 下，不依赖任何云服务
+const STATIC_DATA = true;
+let db = null;
+const uid = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 8);
+// 发布者身份：谁在这个浏览器里发布的，谁就能在「已发布」里删除该记录
+const pubId = () => {
+  let id = localStorage.getItem('shoudi_pub_id');
+  if (!id) { id = 'p' + uid(); localStorage.setItem('shoudi_pub_id', id); }
+  return id;
+};
+const canDeletePub = n => n.pub === pubId() || (!n.pub && localStorage.getItem('shoudi_owner') === '1');
+const $ = s => document.querySelector(s);
+const esc = s => (s ?? '').toString().replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const fmtDate = ts => {
+  if (!ts) return '';
+  const d = new Date(ts);
+  if (isNaN(d.getTime())) return '';
+  const n = new Date(), p = x => String(x).padStart(2, '0');
+  const hm = p(d.getHours()) + ':' + p(d.getMinutes());
+  if (d.toDateString() === n.toDateString()) return '今天 ' + hm;
+  const yd = new Date(n); yd.setDate(n.getDate() - 1);
+  if (d.toDateString() === yd.toDateString()) return '昨天 ' + hm;
+  if (d.getFullYear() === n.getFullYear()) return (d.getMonth() + 1) + '月' + d.getDate() + '日 ' + hm;
+  return d.getFullYear() + '-' + p(d.getMonth() + 1) + '-' + p(d.getDate()) + ' ' + hm;
+};
+
+function toast(msg, ms = 1800) {
+  const t = $('#toast'); t.textContent = msg; t.classList.add('show');
+  clearTimeout(t._tm); t._tm = setTimeout(() => t.classList.remove('show'), ms);
+}
+
+/* ---------- IndexedDB ---------- */
+function openDB() {
+  return new Promise((res, rej) => {
+    const rq = indexedDB.open(DB_NAME, DB_VER);
+    rq.onupgradeneeded = e => {
+      const d = e.target.result;
+      if (!d.objectStoreNames.contains('notes'))
+        d.createObjectStore('notes', { keyPath: 'id' });
+    };
+    rq.onsuccess = e => { db = e.target.result; res(db); };
+    rq.onerror = e => rej(e);
+  });
+}
+function tx(mode) { return db.transaction('notes', mode).objectStore('notes'); }
+function dbAll() { return new Promise((res, rej) => {
+  const rq = tx('readonly').getAll();
+  rq.onsuccess = () => res(rq.result || []); rq.onerror = rej;
+});}
+function dbPut(note) { return new Promise((res, rej) => {
+  const rq = tx('readwrite').put(note);
+  rq.onsuccess = res; rq.onerror = rej;
+});}
+function dbDel(id) { return new Promise((res, rej) => {
+  const rq = tx('readwrite').delete(id);
+  rq.onsuccess = res; rq.onerror = rej;
+});}
+
+/* ---------- 状态 ---------- */
+let notes = [];
+let mode = 'mine';        // mine=我的记录 pub=已发布(访客视角)
+let pubNotes = [];        // 线上 data.json 里的已发布记录
+let detailList = [];      // 当前详情页数据来源
+let curTab = 'all';
+let curKeyword = '';
+let editingId = null;
+let detailId = null;
+let editBlocks = [];      // [{type:'text',text}|{type:'image'|'video',blob,url}|{type:'loc',addr,lat,lng,gcj}]
+let insertAt = -1;        // 工具栏插入位置（最后聚焦块之后）
+let activeText = -1;      // 当前正在编辑的空文字块（显示中）
+let mapPickMode = 'insert'; // insert=插入新地点块  edit=替换已有地点块
+let mapPickIndex = -1;
+const objUrls = new Set();
+function mkUrl(blob) { const u = URL.createObjectURL(blob); objUrls.add(u); return u; }
+
+/* ---------- 数据模型迁移 ----------
+   content 块：{type:'text',text} | {type:'image'|'video',blob|url} | {type:'loc',addr,lat,lng,gcj} */
+function migrate(n) {
+  if (!Array.isArray(n.content) || !n.content.length) {
+    const c = [];
+    if ((n.lat || n.lng) || n.addr)
+      c.push({ type: 'loc', addr: n.addr || '', lat: n.lat || null, lng: n.lng || null, gcj: !!n.gcj });
+    if (n.note) c.push({ type: 'text', text: n.note });
+    (n.media || []).forEach(m => { if (m.blob) c.push({ type: m.type, blob: m.blob }); });
+    (n.fields || []).forEach(f => {
+      if (!f.k && !f.v) return;
+      const last = c[c.length - 1];
+      const line = (f.k ? f.k + '：' : '') + f.v;
+      if (last && last.type === 'text') last.text += (last.text ? '\n' : '') + line;
+      else c.push({ type: 'text', text: line });
+    });
+    n.content = c.length ? c : [{ type: 'text', text: '' }];
+  }
+  n.media = n.content.filter(b => b.type === 'image' || b.type === 'video');
+  n.addr = (n.content.find(b => b.type === 'loc') || {}).addr || '';
+  n.note = n.content.filter(b => b.type === 'text').map(b => b.text).join('\n');
+  return n;
+}
+
+/* ---------- 线上发布内容 ---------- */
+async function blobFromData(d) { return await (await fetch(d)).blob(); }
+function mediaSrc(m) { return m.url || mkUrl(m.blob); }
+// 腾讯云 COS 配置：内置优先级低于本地设置，二者皆空则云端发布不可用
+function cosCfg() {
+  const id = localStorage.getItem('cos_id') || DEFAULT_COS_ID;
+  const key = localStorage.getItem('cos_key') || DEFAULT_COS_KEY;
+  const bucket = localStorage.getItem('cos_bucket') || DEFAULT_COS_BUCKET;
+  const region = localStorage.getItem('cos_region') || DEFAULT_COS_REGION;
+  return id && key && bucket && region ? { id, key, bucket, region } : null;
+}
+function cosHost(c) { return c.bucket + '.cos.' + c.region + '.myqcloud.com'; }
+/* ---------- 存储服务商抽象：Supabase（免费，默认） / 腾讯云 COS ---------- */
+function cloudProvider() {
+  // 只有在新版设置里明确选了「腾讯云 COS」才走 COS，否则一律 Supabase
+  return localStorage.getItem('cloud_provider') === 'cos' && cosCfg() ? 'cos' : 'supabase';
+}
+function updateVerTag() {
+  const t = document.getElementById('verTag');
+  if (t) t.textContent = ' v2 · ' + (cloudProvider() === 'supabase' ? 'Supabase' : '腾讯云COS');
+}
+function supaCfg() {
+  const url = (localStorage.getItem('supa_url') || DEFAULT_SUPA_URL || '').replace(/\/+$/, '');
+  const bucket = localStorage.getItem('supa_bucket') || DEFAULT_SUPA_BUCKET;
+  const anon = localStorage.getItem('supa_key') || DEFAULT_SUPA_KEY;
+  // 读取公开内容不需要密钥，只有上传才需要 anon key
+  return url && bucket ? { url, anon, bucket } : null;
+}
+function cloudReady() { return cloudProvider() === 'supabase' ? !!supaCfg() : !!cosCfg(); }
+function cloudPublicUrl(key) {
+  if (cloudProvider() === 'supabase') { const c = supaCfg(); return c ? c.url + '/storage/v1/object/public/' + c.bucket + '/' + key : ''; }
+  const c = cosCfg(); return c ? 'https://' + cosHost(c) + '/' + key : '';
+}
+async function cloudUpload(key, blob, contentType) {
+  if (cloudProvider() === 'supabase') {
+    const c = supaCfg(); if (!c) throw new Error('云端未配置');
+    if (!c.anon) throw new Error('尚未配置上传密钥（anon key），请到「数据管理」填写');
+    const r = await fetch(c.url + '/storage/v1/object/' + c.bucket + '/' + key, {
+      method: 'POST',
+      headers: { 'Authorization': 'Bearer ' + (authToken() || c.anon), 'apikey': c.anon, 'Content-Type': contentType || 'application/octet-stream', 'x-upsert': 'true' },
+      body: blob
+    });
+    if (!r.ok) {
+      const t = await r.text().catch(() => '');
+      const hint = t.indexOf('row-level security') >= 0
+        ? '（云端缺少权限：需在 Supabase SQL Editor 补 select / update / delete 策略）'
+        : (t ? '：' + t.replace(/\s+/g, ' ').slice(0, 90) : '');
+      throw new Error('上传失败 HTTP ' + r.status + hint);
+    }
+    return cloudPublicUrl(key);
+  }
+  return cosPut(cosCfg(), key, blob, contentType);
+}
+async function cloudDelete(key) {
+  if (cloudProvider() === 'supabase') {
+    const c = supaCfg(); if (!c) return;
+    const r = await fetch(c.url + '/storage/v1/object/' + c.bucket + '/' + key, { method: 'DELETE', headers: { 'Authorization': 'Bearer ' + (authToken() || c.anon), 'apikey': c.anon } });
+    if (!r.ok && r.status !== 404) throw new Error('删除失败 HTTP ' + r.status);
+    return;
+  }
+  await cosDelete(cosCfg(), key);
+}
+// 列出云端已有的文件名（用于判断某个图片/视频是否已在云端；失败返回 null → 退回本地指纹判断）
+async function cloudListKeys() {
+  if (cloudProvider() !== 'supabase') return null;
+  const c = supaCfg(); if (!c || !c.anon) return null;
+  const out = new Set();
+  for (let offset = 0; offset < 6000; offset += 1000) {
+    const r = await fetch(c.url + '/storage/v1/object/list/' + c.bucket, {
+      method: 'POST',
+      headers: { 'Authorization': 'Bearer ' + c.anon, 'apikey': c.anon, 'Content-Type': 'application/json' },
+      body: JSON.stringify({ prefix: '', limit: 1000, offset, sortBy: { column: 'name', order: 'asc' } })
+    });
+    if (!r.ok) return out.size ? out : null;
+    const arr = await r.json();
+    if (!Array.isArray(arr)) return out.size ? out : null;
+    arr.forEach(o => { if (o && o.name) out.add(o.name); });
+    if (arr.length < 1000) break;
+  }
+  return out;
+}
+async function cloudPutData(notes) {
+  const blob = new Blob([JSON.stringify({ app: 'venue_workbench', ver: 2, publishedAt: Date.now(), notes })], { type: 'application/json' });
+  await cloudUpload('data.json', blob, 'application/json');
+}
+async function refreshCloudState() {
+  try {
+    pubNotes = await cloudReadData();
+    const c = document.getElementById('pubCnt');
+    if (c) c.textContent = pubNotes.length ? ' ' + pubNotes.length : '';
+    if (typeof renderList === 'function') renderList();
+  } catch (e) { console.warn('云端刷新失败', e); }
+}
+// 上次成功读取的内容缓存在本地：断网/弱网时依然能看到内容
+function savePubCache(list) {
+  try { localStorage.setItem('pub_cache', JSON.stringify({ at: Date.now(), notes: list })); } catch (e) {}
+}
+function loadPubCache() {
+  try {
+    const d = JSON.parse(localStorage.getItem('pub_cache') || 'null');
+    return d && Array.isArray(d.notes) ? d.notes.map(n => migrate({ ...n })) : [];
+  } catch (e) { return []; }
+}
+async function cloudReadData() {
+  // 静态模式优先：同源 data.json（图片/视频走 media/），云端不可用也不影响浏览
+  if (STATIC_DATA) {
+    const list = await staticReadData();
+    if (list.length) { savePubCache(list); window._cloudReadError = ''; return list; }
+  }
+  if (USE_NOTES_DB) {
+    try {
+      const q = 'notes?select=*&order=updated_at.desc' + (notesScopeAll() ? '' : '&published=eq.true');
+      const rows = await restGet(q);
+      window._cloudReadError = '';
+      if (Array.isArray(rows) && rows.length) {
+        const list = rows.map(rowToNote);
+        savePubCache(list);
+        return list;
+      }
+      const legacy = await legacyReadData();      // 表为空时退回旧数据文件
+      if (legacy.length) { savePubCache(legacy); return legacy; }
+      return [];
+    } catch (e) {
+      window._cloudReadError = String((e && e.message) || e);
+      console.warn('记录表读取失败，改用旧数据文件', e);
+      const legacy = await legacyReadData();
+      if (legacy.length) { savePubCache(legacy); return legacy; }
+      const cached = loadPubCache();              // 最后兜底：本地缓存
+      if (cached.length) { window._cloudReadError += '（已显示上次缓存内容）'; return cached; }
+      return [];
+    }
+  }
+  const legacy = await legacyReadData();
+  if (legacy.length) savePubCache(legacy);
+  else { const cached = loadPubCache(); if (cached.length) return cached; }
+  return legacy;
+}
+// 读取同源静态数据文件：data.json + media/**，避免依赖云端服务
+async function staticReadData() {
+  if (location.protocol !== 'http:' && location.protocol !== 'https:') return [];
+  try {
+    const r = await fetch('data.json?t=' + Date.now(), { cache: 'no-store' });
+    if (!r.ok) return [];
+    const data = await r.json();
+    if (data.app !== 'venue_workbench' || !Array.isArray(data.notes)) return [];
+    return data.notes.map(n => migrate({ ...n }));
+  } catch (e) { return []; }
+}
+async function legacyReadData() {
+  let url;
+  if (cloudProvider() === 'supabase') { const c = supaCfg(); if (!c) return []; url = c.url + '/storage/v1/object/public/' + c.bucket + '/data.json'; }
+  else { const c = cosCfg(); if (!c) return []; url = 'https://' + cosHost(c) + '/data.json'; }
+  const r = await fetch(url + '?t=' + Date.now(), { cache: 'no-store' });
+  if (!r.ok) return [];
+  const data = await r.json();
+  if (data.app !== 'venue_workbench' || !Array.isArray(data.notes)) return [];
+  return data.notes.map(n => migrate({ ...n }));
+}
+// COS XML API 签名（sha1 / hmac-sha1）
+async function cosAuth(c, method, path) {
+  const enc = new TextEncoder();
+  async function hmac(keyStr, msg) {
+    const k = await crypto.subtle.importKey('raw', enc.encode(keyStr), { name: 'HMAC', hash: 'SHA-1' }, false, ['sign']);
+    return [...new Uint8Array(await crypto.subtle.sign('HMAC', k, enc.encode(msg)))].map(b => b.toString(16).padStart(2, '0')).join('');
+  }
+  async function sha1(s) {
+    return [...new Uint8Array(await crypto.subtle.digest('SHA-1', enc.encode(s)))].map(b => b.toString(16).padStart(2, '0')).join('');
+  }
+  const now = Math.floor(Date.now() / 1000);
+  const keyTime = (now - 60) + ';' + (now + 900);
+  const host = cosHost(c);
+  const signKey = await hmac(c.key, keyTime);
+  const httpString = method.toLowerCase() + '\n/' + path + '\n\nhost=' + host + '\n';
+  // 官方格式：StringToSign = "sha1\nKeyTime\nSha1(HttpString)\n"
+  const stringToSign = 'sha1\n' + keyTime + '\n' + await sha1(httpString) + '\n';
+  const signature = await hmac(signKey, stringToSign);
+  return 'q-sign-algorithm=sha1&q-ak=' + c.id + '&q-sign-time=' + keyTime +
+    '&q-key-time=' + keyTime + '&q-header-list=host&q-url-param-list=&q-signature=' + signature;
+}
+async function cosPut(c, path, blob, contentType) {
+  const host = cosHost(c);
+  const auth = await cosAuth(c, 'put', path);
+  const r = await fetch('https://' + host + '/' + path, {
+    method: 'PUT',
+    headers: { 'Authorization': auth, 'Content-Type': contentType || 'application/octet-stream' },
+    body: blob
+  });
+  if (!r.ok) throw new Error('COS 上传失败 HTTP ' + r.status);
+  return 'https://' + host + '/' + path;
+}
+async function cosDelete(c, path) {
+  const host = cosHost(c);
+  const auth = await cosAuth(c, 'delete', path);
+  const r = await fetch('https://' + host + '/' + path, { method: 'DELETE', headers: { 'Authorization': auth } });
+  if (!r.ok && r.status !== 404) throw new Error('COS 删除失败 HTTP ' + r.status);
+}
+// 收集某条云端记录引用的 COS 媒体键（图片+视频，用于删除时清理，避免冗余）
+function cloudMediaKeys(n) {
+  const SUPA_MARK = '/storage/v1/object/public/';
+  return (n.content || [])
+    .filter(b => (b.type === 'image' || b.type === 'video') && b.url)
+    .map(b => {
+      const u = b.url;
+      let i = u.indexOf('.myqcloud.com/');
+      if (i !== -1) return u.slice(i + 14);
+      i = u.indexOf(SUPA_MARK);
+      if (i !== -1) {
+        const rest = u.slice(i + SUPA_MARK.length);
+        const j = rest.indexOf('/');
+        return j === -1 ? '' : rest.slice(j + 1);
+      }
+      return '';
+    })
+    .filter(Boolean);
+}
+// 从云端移除一条记录：更新 data.json + 删其图片，返回剩余记录
+async function cloudRemoveNote(c, id) {
+  const target = pubNotes.find(p => p.id === id);
+  if (!target) return pubNotes;
+  const remaining = pubNotes.filter(p => p.id !== id);
+  await cloudPutData(remaining);
+  let imgOk = 0, imgFail = 0;
+  for (const k of cloudMediaKeys(target)) { try { await cloudDelete(k); imgOk++; } catch (e) { imgFail++; } }
+  return remaining;
+}
+async function loadPublishedFromCos() { return cloudReadData(); }
+async function loadPublished() {
+  // 1) 先用本地缓存秒开：弱网/断网也能立刻看到上次内容
+  const cached = loadPubCache();
+  if (cached.length) {
+    pubNotes = cached;
+    try { $('#pubCnt').textContent = ' ' + cached.length; } catch (e) {}
+  }
+  // 2) 再拉最新，成功则覆盖
+  if (cloudReady()) {
+    try {
+      const list = await cloudReadData();
+      if (list.length || !cached.length) {
+        pubNotes = list;
+        try { $('#pubCnt').textContent = pubNotes.length ? ' ' + pubNotes.length : ''; } catch (e) {}
+      }
+      return;
+    } catch (e) { console.warn('云端读取失败，沿用本地缓存', e); }
+  }
+  if (cached.length) return;   // 已有缓存就不必再读本地 data.json
+  try {
+    const r = await fetch('data.json?t=' + Date.now(), { cache: 'no-store' });
+    if (!r.ok) throw new Error('no file');
+    const data = await r.json();
+    if (data.app !== 'venue_workbench' || !Array.isArray(data.notes)) throw new Error('bad file');
+    const out = [];
+    for (const n of data.notes) {
+      const c = { ...n };
+      if (Array.isArray(n.content)) {
+        const content = [];
+        for (const b of n.content) {
+          if (b.type === 'text' || b.type === 'loc') content.push(b);
+          else content.push({ type: b.type, blob: await blobFromData(b.data) });
+        }
+        c.content = content;
+      } else {
+        const media = [];
+        for (const m of (n.media || [])) {
+          try { media.push({ type: m.type, blob: await blobFromData(m.data) }); } catch (e) {}
+        }
+        c.media = media;
+      }
+      out.push(migrate(c));
+    }
+    pubNotes = out;
+  } catch (e) { pubNotes = []; }
+  $('#pubCnt').textContent = pubNotes.length ? ' ' + pubNotes.length : '';
+}
+function activeList() { return mode === 'pub' ? pubNotes : notes; }
+
+/* ---------- 列表渲染 ---------- */
+async function loadNotes() {
+  notes = (await dbAll()).sort((a, b) => b.updatedAt - a.updatedAt).map(migrate);
+  renderList();
+}
+function filtered() {
+  // 已发布视图顺序 = 手动拖拽后的固定顺序（数组顺序），新发布的默认在最上面
+  return activeList().filter(n => {
+    if (curTab === 'media' && !n.media.length) return false;
+    if (curTab === 'loc' && !n.addr && !(n.lat || n.lng)) return false;
+    if (curTab === 'note' && n.media.length) return false;
+    if (curKeyword) {
+      const hay = [n.title, n.addr, n.note, ...(n.fields || []).map(f => f.k + f.v)].join(' ').toLowerCase();
+      if (!hay.includes(curKeyword.toLowerCase())) return false;
+    }
+    return true;
+  });
+}
+function renderList() {
+  const list = $('#list'), arr = filtered();
+  $('#btnAdd').style.display = mode === 'pub' ? 'none' : 'flex';
+  list.classList.toggle('sortable', mode === 'pub' && canSortPub() && arr.length > 1);
+  const fl = document.getElementById('footLinks');
+  if (fl) fl.style.display = mode === 'mine' ? '' : 'none';
+  if (!arr.length) {
+    const diag = (mode === 'pub' && window._cloudReadError)
+      ? '<br><span style="font-size:12px;color:#B4632F">云端读取异常：' + esc(String(window._cloudReadError).slice(0, 120)) + '</span>' +
+        '<br><span id="btnRetryCloud" style="display:inline-block;margin-top:12px;font-size:13px;color:var(--accent);border:1px solid var(--accent);border-radius:20px;padding:6px 18px">重新加载</span>'
+      : '';
+    list.innerHTML = '<div class="empty"><div class="ico">' + (mode === 'pub' ? '🌍' : '📍') + '</div><p>' +
+      (mode === 'pub'
+        ? '线上还没有发布内容<br>在「我的记录」里整理好后，点卡片右上角「⋯」发布到云端'
+        : '还没有记录<br>点右下角 ＋ 添加第一条场地信息') + diag + '</p></div>';
+    if (mode === 'pub' && window._cloudReadError && !window._retrying) {
+      window._retrying = true;   // 自动重试一次
+      setTimeout(async () => {
+        window._retrying = false;
+        window._cloudReadError = '';
+        await refreshCloudState();
+      }, 2500);
+    }
+    return;
+  }
+  const cardHTML = n => {
+    const cover = n.media.find(m => m.type === 'image');
+    const vCount = n.media.filter(m => m.type === 'video').length;
+    const iCount = n.media.length - vCount;
+    const fields = (n.fields || []).slice(0, 2);
+    const isPublished = pubNotes.some(p => p.id === n.id);
+    const acts = mode === 'mine'
+      ? '<button class="swipe-btn go" data-act="push">' + (isPublished ? '更新到云端' : '发布到云端') + '</button>' +
+        '<button class="swipe-btn del" data-act="del">删除</button>'
+      : '';
+    return '<div class="swipe-row" data-id="' + n.id + '">' +
+      (acts ? '<div class="swipe-actions">' + acts + '</div>' : '') +
+      '<div class="note-card" data-id="' + n.id + '">' +
+      '<div class="note-main">' +
+        '<div class="note-title">' + esc(n.title) + '</div>' +
+        (n.addr ? '<div class="note-loc"><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="#9C978F" stroke-width="2"><path d="M12 21s-7-5.5-7-11a7 7 0 0 1 14 0c0 5.5-7 11-7 11z"/><circle cx="12" cy="10" r="2.5"/></svg><span>' + esc(n.addr) + '</span></div>' : '') +
+        fields.map(f => '<div class="note-field">' + esc(f.k) + '：' + esc(f.v) + '</div>').join('') +
+        '<div class="note-meta-row">' +
+          '<span class="note-time">' + fmtDate(n.updatedAt) + '</span>' +
+          (mode === 'mine' && isPublished ? '<span class="pub-badge">已发布</span>' : '') +
+          (iCount ? '<span class="badge">图 ' + iCount + '</span>' : '') +
+          (vCount ? '<span class="badge">视频 ' + vCount + '</span>' : '') +
+          ((n.lat || n.lng) ? '<span class="badge gray">GPS</span>' : '') +
+        '</div>' +
+      '</div>' +
+      (cover ? '<img class="note-cover" src="' + mediaSrc(cover) + '">' : '') +
+      '<div class="card-more">···</div>' +
+    '</div></div>';
+  };
+  // 分组时间轴：仅「我的记录」且未搜索/未筛选时启用（已发布视图保持手动排序，不分组）
+  const groupByDay = mode === 'mine' && !curKeyword && curTab === 'all' && arr.length > 1;
+  if (groupByDay) {
+    const dayKey = n => { const d = new Date(n.updatedAt || n.createdAt || 0); return isNaN(d.getTime()) ? 'unknown' : d.toDateString(); };
+    const dayLabel = n => {
+      const d = new Date(n.updatedAt || n.createdAt || 0);
+      if (isNaN(d.getTime())) return '未记录日期';
+      const now = new Date(), p = x => String(x).padStart(2, '0');
+      const wd = ['周日', '周一', '周二', '周三', '周四', '周五', '周六'][d.getDay()];
+      const yd = new Date(now); yd.setDate(now.getDate() - 1);
+      const base = (d.getMonth() + 1) + '月' + d.getDate() + '日';
+      let head = base;
+      if (d.toDateString() === now.toDateString()) head = '今天 · ' + base;
+      else if (d.toDateString() === yd.toDateString()) head = '昨天 · ' + base;
+      else if (d.getFullYear() !== now.getFullYear()) head = d.getFullYear() + '年' + base;
+      return head + ' ' + wd;
+    };
+    const groups = [];
+    arr.forEach(n => {
+      const k = dayKey(n);
+      let g = groups.find(x => x.key === k);
+      if (!g) { g = { key: k, label: dayLabel(n), items: [] }; groups.push(g); }
+      g.items.push(n);
+    });
+    list.innerHTML = groups.map(g =>
+      '<div class="grp"><span class="grp-dot"></span><span class="grp-label">' + g.label + '</span><span class="grp-count">' + g.items.length + ' 条</span></div>' +
+      g.items.map(cardHTML).join('')
+    ).join('');
+  } else {
+    list.innerHTML = arr.map(cardHTML).join('');
+  }
+  list.onclick = e => {
+    if (e.target.closest('#btnRetryCloud')) {
+      window._cloudReadError = '';
+      toast('正在重新加载…', 2000);
+      refreshCloudState();
+      return;
+    }
+    if (Date.now() < (window._swipeUntil || 0)) return;  // 刚滑动完，忽略这次点击
+    const more = e.target.closest('.card-more');
+    if (more) { openRecordMenu(more.closest('.swipe-row').dataset.id); return; }
+    const sb = e.target.closest('.swipe-btn');
+    if (sb) { const row = sb.closest('.swipe-row'); runSwipeAction(sb.dataset.act, row.dataset.id); return; }
+    const row = e.target.closest('.swipe-row');
+    if (row && row.classList.contains('open')) { closeRow(row); return; } // 已露出操作时先收起
+    const card = e.target.closest('.note-card');
+    if (!card) return;
+    if (Date.now() < (window._dragUntil || 0)) return;   // 拖拽结束后短暂忽略点击，避免误触发
+    openDetail(card.dataset.id);
+  };
+  // 已发布视图 + 发布者 → 提示可拖拽排序
+  if (mode === 'pub' && canSortPub() && arr.length > 1 && !localStorage.getItem('shoudi_drag_tip')) {
+    localStorage.setItem('shoudi_drag_tip', '1');
+    toast('提示：按住卡片上下拖动可调整顺序', 3500);
+  }
+  // 已发布可排序时接入 SortableJS（手柄拖拽）；CDN 失败则保留内建长按引擎
+  if (mode === 'pub' && canSortPub() && arr.length > 1) {
+    ensureSortable().then(initSortable).catch(() => {});
+  }
+}
+
+/* ---------- 已发布列表：长按拖拽排序（SortableJS 手柄拖拽；CDN 失败时回退长按引擎） ---------- */
+const canSortPub = () => mode === 'pub' &&
+  (!!localStorage.getItem('shoudi_pub_id') || localStorage.getItem('shoudi_owner') === '1');
+let drag = null; // 旧引擎（回退用）
+let sortablePromise = null;
+function ensureSortable() {
+  if (window.Sortable) return Promise.resolve();
+  if (sortablePromise) return sortablePromise;
+  sortablePromise = new Promise((resolve, reject) => {
+    const urls = ['https://cdn.jsdelivr.net/npm/sortablejs@1.15.6/Sortable.min.js',
+                  'https://unpkg.com/sortablejs@1.15.6/Sortable.min.js'];
+    let i = 0;
+    const tryNext = () => {
+      if (i >= urls.length) { sortablePromise = null; reject(new Error('不可用')); return; }
+      const s = document.createElement('script');
+      s.src = urls[i++];
+      s.onload = () => resolve();
+      s.onerror = tryNext;
+      document.head.appendChild(s);
+    };
+    tryNext();
+  });
+  return sortablePromise;
+}
+function initSortable() {
+  if (!window.Sortable || window.__sortEngine === 'sortable') return;
+  if (window._pubSortable) { try { window._pubSortable.destroy(); } catch (e) {} }
+  window.__sortEngine = 'sortable';
+  window._pubSortable = Sortable.create(document.getElementById('list'), {
+    animation: 150,
+    easing: 'cubic-bezier(0.25, 0.46, 0.45, 0.94)',
+    swapThreshold: 0.5,
+    delayOnTouchOnly: true,
+    delay: 200,
+    touchStartThreshold: 5,
+    ghostClass: 'sortable-ghost',
+    chosenClass: 'sortable-chosen',
+    dragClass: 'sortable-drag',
+    scroll: true,
+    bubbleScroll: true,
+    scrollSensitivity: 80,
+    scrollSpeed: 14,
+    forceAutoScrollFallback: true,
+    onStart: () => {
+      // 拖拽期间：关闭过渡（卡片完全跟手）、禁止点击进详情、启动边缘自动滚动
+      document.getElementById('list').classList.add('drag-active');
+      window._dragUntil = Date.now() + 86400000;
+      window._dragActive = true;
+    },
+    onEnd: () => {
+      const list = document.getElementById('list');
+      list.classList.remove('drag-active');
+      window._dragActive = false;
+      window._dragUntil = Date.now() + 400;
+      // 按拖拽后的 DOM 顺序重建 pubNotes（保留未在视图中的记录位置）
+      const domIds = [...document.querySelectorAll('#list .note-card')].map(c => c.dataset.id).filter(Boolean);
+      const byId = {};
+      pubNotes.forEach(n => { if (n && n.id) byId[n.id] = n; });
+      const subset = new Set(domIds);
+      let ki = 0;
+      pubNotes = pubNotes.map(n => subset.has(n.id) ? (byId[domIds[ki++]] || n) : n).filter(Boolean);
+      persistPubOrder();
+      renderList();
+    }
+  });
+}
+async function persistPubOrder() {
+  if (!cloudReady()) return;
+  const clean = pubNotes.map(n => ({
+    id: n.id, title: n.title, addr: n.addr, fields: n.fields,
+    createdAt: n.createdAt, updatedAt: n.updatedAt, pub: n.pub,
+    content: n.content
+  }));
+  try {
+    await cloudPutData(clean);
+  } catch (e) { toast('排序保存失败：' + e.message, 4000); }
+}
+(() => {
+  const listEl = document.getElementById('list');
+  // SortableJS 可用时它接管拖拽；加载失败才回退到内建长按引擎
+  if (window.__sortEngine === 'sortable') return;
+  const GAP = 14; // #list 的卡片间距
+  let pending = null; // 长按计时 {id, pointerId, x, y, timer}
+  const clearPending = () => { if (pending) { clearTimeout(pending.timer); pending = null; } };
+
+  const startDrag = (id, pointerId, startY) => {
+    const cards = [...listEl.querySelectorAll('.note-card')];
+    const el = cards.find(c => c.dataset.id === id);
+    if (!el) return;
+    const rects = cards.map(c => { const r = c.getBoundingClientRect(); return { id: c.dataset.id, top: r.top, h: r.height }; });
+    drag = { id, el, pointerId, startY, rects, ni: rects.findIndex(r => r.id === id) };
+    try { el.setPointerCapture(pointerId); } catch (e) {}
+    el.classList.add('dragging');
+    if (navigator.vibrate) navigator.vibrate(30);
+  };
+  const drop = () => {
+    if (!drag) return;
+    drag.el.style.transform = '';
+    drag.el.classList.remove('dragging');
+    // 按当前逻辑顺序重排 pubNotes
+    const others = pubNotes.filter(n => n.id !== drag.id);
+    const newOrder = [...others.slice(0, drag.ni).map(n => n.id), drag.id, ...others.slice(drag.ni).map(n => n.id)];
+    pubNotes.sort((a, b) => newOrder.indexOf(a.id) - newOrder.indexOf(b.id));
+    drag = null;
+    window._dragUntil = Date.now() + 400;
+    renderList();
+    persistPubOrder();
+  };
+  listEl.addEventListener('pointerdown', e => {
+    if (!canSortPub() || drag || e.button) return;
+    const card = e.target.closest('.note-card');
+    if (!card || !listEl.contains(card)) return;
+    const id = card.dataset.id, x = e.clientX, y = e.clientY, pid = e.pointerId;
+    pending = { id, timer: setTimeout(() => { pending = null; startDrag(id, pid, y); }, 450) };
+  });
+  listEl.addEventListener('pointermove', e => {
+    if (pending && (Math.abs(e.clientX - (pending.x ?? e.clientX)) > 12 || Math.abs(e.clientY - (pending.y ?? e.clientY)) > 12)) clearPending();
+    if (!drag || e.pointerId !== drag.pointerId) return;
+    const dy = e.clientY - drag.startY;
+    drag.el.style.transform = 'translateY(' + dy + 'px) scale(1.02)';
+    // 拖拽卡的视觉中心落在哪个目标槽位
+    const r0 = drag.rects.find(r => r.id === drag.id);
+    const center = r0.top + r0.h / 2 + dy;
+    let ni = drag.rects.length - 1;
+    for (let i = 0; i < drag.rects.length; i++) {
+      const r = drag.rects[i];
+      if (center <= r.top + r.h / 2) { ni = i; break; }
+    }
+    const ci = drag.rects.findIndex(r => r.id === drag.id);
+    drag.ni = ni;
+    // 其他卡片平滑让位（被拖卡跨过时，中间的卡整体挪动一个卡位）
+    if (ni !== ci) {
+      drag.rects.forEach((r, oi) => {
+        if (r.id === drag.id) return;
+        const orig = oi < ci ? oi : oi + 1; // 该卡在原序列中的下标
+        let shift = 0;
+        if (ni > ci && orig > ci && orig <= ni) shift = -(r0.h + GAP);
+        else if (ni < ci && orig >= ni && orig < ci) shift = r0.h + GAP;
+        const el = listEl.querySelector('.note-card[data-id="' + r.id + '"]');
+        if (el) el.style.transform = shift ? 'translateY(' + shift + 'px)' : '';
+      });
+    }
+  });
+  // 触屏：拖拽中阻止浏览器接管滚动
+  listEl.addEventListener('touchmove', e => { if (drag) e.preventDefault(); }, { passive: false });
+  const finish = () => { clearPending(); if (drag) drop(); };
+  listEl.addEventListener('pointerup', finish);
+  listEl.addEventListener('pointercancel', () => { clearPending(); if (drag) { drag.el.style.transform = ''; drag.el.classList.remove('dragging'); drag = null; } });
+})();
+
+/* ---------- 拖拽边缘自动滚动（常驻 rAF，拖拽中手指停在上/下边缘 80px 内时列表滚动并联动排序） ---------- */
+(() => {
+  let lastPX = 0, lastPY = 0;
+  document.addEventListener('pointermove', e => { lastPX = e.clientX; lastPY = e.clientY; }, true);
+  document.addEventListener('touchmove', e => { const t = e.touches[0]; if (t) { lastPX = t.clientX; lastPY = t.clientY; } }, { passive: true, capture: true });
+  const tick = () => {
+    if (window._dragActive) {
+      const listEl = document.getElementById('list');
+      const rect = listEl.getBoundingClientRect();
+      const canDown = listEl.scrollTop < listEl.scrollHeight - listEl.clientHeight - 2;
+      const canUp = listEl.scrollTop > 2;
+      let scrolled = false;
+      if (lastPY > rect.bottom - 80 && canDown) { listEl.scrollTop += 12; scrolled = true; }
+      else if (lastPY < rect.top + 80 && canUp) { listEl.scrollTop -= 12; scrolled = true; }
+      if (scrolled) {
+        // 列表滚动了，把当前位置喂给 Sortable 让它继续排序（联动关键）
+        listEl.dispatchEvent(new MouseEvent('mousemove', { bubbles: true, clientX: lastPX, clientY: lastPY }));
+        if (typeof TouchEvent !== 'undefined') {
+          try { listEl.dispatchEvent(new TouchEvent('touchmove', { bubbles: true, cancelable: true, touches: [new Touch({ identifier: 1, target: listEl, clientX: lastPX, clientY: lastPY })] })); } catch (e) {}
+        }
+      }
+    }
+    requestAnimationFrame(tick);
+  };
+  requestAnimationFrame(tick);
+  // 拖拽中滚轮滚动列表：滚完把当前指针位置喂给 Sortable 继续排序（桌面标准做法）
+  document.getElementById('list').addEventListener('wheel', e => {
+    if (!window._dragActive) return; // 非拖拽时列表自然滚动
+    e.preventDefault();
+    const listEl = document.getElementById('list');
+    listEl.scrollTop += e.deltaY;
+    listEl.dispatchEvent(new MouseEvent('mousemove', { bubbles: true, clientX: lastPX, clientY: lastPY }));
+  }, { passive: false });
+})();
+
+/* ---------- 编辑页：图文地点混排 ---------- */
+function openEdit(id) {
+  editingId = id;
+  const n = id ? notes.find(x => x.id === id) : null;
+  $('#editTitle').textContent = n ? '编辑记录' : '新建记录';
+  $('#fTitle').value = n ? n.title : '';
+  editBlocks = n ? n.content.map(b => b.type === 'text' ? { ...b }
+    : b.type === 'loc' ? { ...b }
+    : { type: b.type, blob: b.blob, url: mediaSrc(b) })
+    : [{ type: 'text', text: '' }];
+  insertAt = -1; activeText = -1;
+  renderBlocks();
+  showPage('#editPage');
+}
+
+function renderBlocks() {
+  const c = $('#blkList');
+  if (!editBlocks.length) editBlocks.push({ type: 'text', text: '' });
+  // 有内容时隐藏空文字块，但「正在编辑的空文字块」(activeText) 必须显示
+  const anyContent = editBlocks.some(b => b.type !== 'text' || b.text.trim());
+  const items = editBlocks
+    .map((b, i) => ({ b, i }))
+    .filter(x => x.b.type !== 'text' || x.b.text.trim() || x.i === activeText || !anyContent);
+  // 连续的图片/视频合并成三列九宫格，文字段落穿插其间（参考微信收藏排版）
+  // 插入光标：点击某个块后，其下方出现蓝色插入线，之后的插入动作都在线的位置进行
+  let html = '', grid = [];
+  const flushGrid = () => {
+    if (!grid.length) return;
+    const inGrid = insertAt >= grid[0].i && insertAt <= grid[grid.length - 1].i;
+    html += '<div class="blk-grid">' + grid.map(({ b, i }) =>
+      '<div class="blk-thumb' + (insertAt === i ? ' sel' : '') + '" data-i="' + i + '">' +
+        (b.type === 'image'
+          ? '<img src="' + b.url + '">'
+          : '<div class="vid-thumb">▶</div><span class="thumb-tag">视频</span>') +
+        '<div class="blk-tools">' +
+          '<button data-i="' + i + '" data-act="up" title="上移">↑</button>' +
+          '<button data-i="' + i + '" data-act="down" title="下移">↓</button>' +
+          '<button data-i="' + i + '" data-act="del" title="删除">✕</button>' +
+        '</div></div>').join('') + '</div>';
+    if (inGrid) html += '<div class="insert-line"></div>';
+    grid = [];
+  };
+  for (const x of items) {
+    if (x.b.type === 'text') {
+      flushGrid();
+      html += '<div class="blk-text"><textarea data-i="' + x.i + '" placeholder="输入文字…">' + esc(x.b.text) + '</textarea></div>';
+      if (insertAt === x.i && !anyContentEmptyAt(x.i)) html += '<div class="insert-line"></div>';
+    } else if (x.b.type === 'loc') {
+      flushGrid();
+      html += '<div class="blk-loc" data-i="' + x.i + '">' +
+        '<span class="loc-ico">📍</span>' +
+        '<span class="loc-name">' + (esc(x.b.addr) || '地点') + '</span>' +
+        '<span class="loc-edit">点此重新选点</span>' +
+        '<div class="blk-tools">' +
+          '<button data-i="' + x.i + '" data-act="up" title="上移">↑</button>' +
+          '<button data-i="' + x.i + '" data-act="down" title="下移">↓</button>' +
+          '<button data-i="' + x.i + '" data-act="del" title="删除">✕</button>' +
+        '</div></div>';
+      if (insertAt === x.i) html += '<div class="insert-line"></div>';
+    } else {
+      grid.push(x);
+    }
+  }
+  flushGrid();
+  c.innerHTML = html;
+  c.querySelectorAll('textarea').forEach(t => {
+    const grow = () => { t.style.height = 'auto'; t.style.height = t.scrollHeight + 'px'; };
+    t.addEventListener('input', () => { editBlocks[+t.dataset.i].text = t.value; grow(); });
+    t.addEventListener('focus', () => { insertAt = +t.dataset.i; activeText = +t.dataset.i; });
+    t.addEventListener('blur', () => {
+      // 失焦后若仍为空且焦点已离开编辑区，收起这个空文字块
+      setTimeout(() => {
+        const i = +t.dataset.i, b = editBlocks[i];
+        const el = document.activeElement;
+        if (el && c.contains(el)) return;
+        if (b && b.type === 'text' && !b.text.trim() && i === activeText) {
+          activeText = -1; renderBlocks();
+        }
+      }, 150);
+    });
+    grow();
+  });
+  // 点击图片/视频 = 把插入光标放到它后面；点击地点块 = 重新选点
+  c.querySelectorAll('.blk-thumb').forEach(th => th.addEventListener('click', e => {
+    if (e.target.closest('.blk-tools')) return;
+    insertAt = +th.dataset.i; activeText = -1;
+    renderBlocks();
+  }));
+  c.querySelectorAll('.blk-loc').forEach(el => el.addEventListener('click', e => {
+    if (e.target.closest('.blk-tools')) return;
+    openMapPicker('edit', +el.dataset.i);
+  }));
+  c.querySelectorAll('.blk-tools button').forEach(btn => btn.addEventListener('click', e => {
+    const i = +btn.dataset.i, act = btn.dataset.act;
+    if (act === 'del') { editBlocks.splice(i, 1); }
+    else if (act === 'up' && i > 0) { [editBlocks[i-1], editBlocks[i]] = [editBlocks[i], editBlocks[i-1]]; }
+    else if (act === 'down' && i < editBlocks.length - 1) { [editBlocks[i+1], editBlocks[i]] = [editBlocks[i], editBlocks[i+1]]; }
+    activeText = -1; insertAt = -1;
+    if (!editBlocks.length) editBlocks.push({ type: 'text', text: '' });
+    renderBlocks();
+  }));
+}
+function anyContentEmptyAt(i) {
+  // 空文字块（正在编辑的）下方不需要插入线
+  const b = editBlocks[i];
+  return b && b.type === 'text' && !b.text.trim();
+}
+function focusTextAt(idx) {
+  const t = $('#blkList').querySelector('textarea[data-i="' + idx + '"]');
+  if (t) { t.focus(); t.selectionStart = t.value.length; }
+}
+function insertPos() { return insertAt < 0 ? editBlocks.length : insertAt + 1; }
+// 在插入点旁有空文字块则删除，返回（可能已调整的）插入下标
+function removeEmptyTextAt(at) {
+  if (at < editBlocks.length && editBlocks[at].type === 'text' && !editBlocks[at].text.trim()) {
+    editBlocks.splice(at, 1);
+    return at;      // 删的是 at 位置，插入点不变
+  }
+  if (at > 0 && editBlocks[at-1].type === 'text' && !editBlocks[at-1].text.trim()) {
+    editBlocks.splice(at - 1, 1);
+    return at - 1;  // 删的是前一个块，插入点前移一位
+  }
+  return at;
+}
+$('#tbText').addEventListener('click', () => {
+  const at = insertPos();
+  // 附近已有空文字块（可能是隐藏的）→ 显示并聚焦它，不重复添加
+  if (at < editBlocks.length && editBlocks[at].type === 'text' && !editBlocks[at].text.trim()) {
+    activeText = at; renderBlocks(); focusTextAt(at); return;
+  }
+  if (at > 0 && editBlocks[at-1].type === 'text' && !editBlocks[at-1].text.trim()) {
+    activeText = at - 1; renderBlocks(); focusTextAt(at - 1); return;
+  }
+  editBlocks.splice(at, 0, { type: 'text', text: '' });
+  activeText = at;
+  renderBlocks(); focusTextAt(at);
+});
+$('#tbImage').addEventListener('click', () => $('#blkImgInput').click());
+$('#tbVideo').addEventListener('click', () => $('#blkVidInput').click());
+$('#blkImgInput').addEventListener('change', e => {
+  const files = Array.from(e.target.files || []);
+  e.target.value = ''; // 重置，允许再次选择同一文件
+  if (files.length) insertMediaFiles(files);
+});
+$('#blkVidInput').addEventListener('change', e => {
+  const files = Array.from(e.target.files || []);
+  e.target.value = ''; // 重置，允许再次选择同一文件
+  if (files.length) insertMediaFiles(files);
+});
+
+/* ---- 插入图片 / 视频：按钮、Ctrl+V 粘贴、拖拽文件共用同一套逻辑 ---- */
+async function insertMediaFiles(files) {
+  const imgs = files.filter(f => f && f.type && f.type.startsWith('image/'));
+  const vids = files.filter(f => f && f.type && f.type.startsWith('video/'));
+  const skipped = files.length - imgs.length - vids.length;
+  if (!imgs.length && !vids.length) { toast('只支持图片和视频文件', 3000); return 0; }
+  toast('正在处理，请稍等…', 6000);
+  let i = removeEmptyTextAt(insertPos()), n = 0, big = 0;
+  for (const f of imgs) {
+    const blob = await compressImage(f);
+    editBlocks.splice(i++, 0, { type: 'image', blob, url: mkUrl(blob) });
+    n++;
+  }
+  for (const f of vids) {
+    if (f.size > 100 * 1024 * 1024) { big++; continue; }
+    editBlocks.splice(i++, 0, { type: 'video', blob: f, url: mkUrl(f) });
+    n++;
+  }
+  insertAt = i - 1; activeText = -1; // 光标停在新素材后面
+  renderBlocks();
+  let msg = '已插入 ' + n + ' 个素材，点「＋文字」可继续写';
+  if (big) msg += '；' + big + ' 个视频超 100MB 已跳过';
+  if (skipped) msg += '；' + skipped + ' 个非图片视频已忽略';
+  toast(msg, 3200);
+  return n;
+}
+
+/* 粘贴：电脑端 Ctrl/⌘+V 直接贴图（截图、复制的图片、复制的文件都支持） */
+document.addEventListener('paste', async e => {
+  if (!$('#editPage').classList.contains('show')) return;
+  const dt = e.clipboardData;
+  if (!dt) return;
+  let files = Array.from(dt.files || []);
+  if (!files.length) {
+    for (const it of dt.items || []) {
+      if (it.kind === 'file') { const f = it.getAsFile(); if (f) files.push(f); }
+    }
+  }
+  if (!files.length) return; // 纯文字粘贴走浏览器默认行为，不打扰
+  e.preventDefault();
+  await insertMediaFiles(files);
+});
+
+/* 拖拽：只接受"从系统拖进来的文件"；站内拖拽（拖动编辑器里的图片等）一律忽略 */
+(() => {
+  const ep = document.getElementById('editPage');
+  let lastOver = 0, internalDrag = false;
+  const clearDrop = () => ep.classList.remove('dropping');
+  // 判定是否为"纯文件"的外部拖拽：站内元素拖拽会带 uri-list / html / plain 标记
+  const isExternalFiles = e => {
+    const dt = e.dataTransfer; if (!dt) return false;
+    const types = Array.from(dt.types || []);
+    if (types.indexOf('Files') < 0) return false;
+    if (types.some(t => t === 'text/uri-list' || t === 'text/html' || t === 'text/plain')) return false;
+    return true;
+  };
+  // 编辑页内的元素不允许启动拖拽（图片被系统当成文件拖走，松手会又插一份副本）
+  document.addEventListener('dragstart', e => {
+    const t = e.target;
+    const inEdit = !!(t && t.closest && t.closest('#editPage'));
+    if (inEdit) { internalDrag = true; e.preventDefault(); return; }
+    internalDrag = !!(t && t.closest && t.closest('#list, #detailPage'));
+  });
+  document.addEventListener('dragend', () => { internalDrag = false; clearDrop(); });
+  window.addEventListener('dragleave', e => { if (!e.relatedTarget) clearDrop(); }); // 拖出窗口
+  ep.addEventListener('dragover', e => {
+    if (internalDrag || !isExternalFiles(e)) return;
+    e.preventDefault();
+    e.dataTransfer.dropEffect = 'copy';
+    lastOver = Date.now();
+    if (!ep.classList.contains('dropping')) ep.classList.add('dropping');
+  });
+  ep.addEventListener('dragleave', e => {
+    const rt = e.relatedTarget;              // 指针彻底离开编辑页才收起
+    if (!rt || !ep.contains(rt)) clearDrop();
+  });
+  ep.addEventListener('drop', async e => {
+    const wasInternal = internalDrag;
+    internalDrag = false;
+    clearDrop();
+    if (wasInternal || !isExternalFiles(e)) return;   // 站内拖拽不插入
+    const files = Array.from((e.dataTransfer || {}).files || []);
+    if (!files.length) return;
+    e.preventDefault();
+    await insertMediaFiles(files);
+  });
+  // 兜底：某些浏览器不发 dragleave，超过 400ms 没有 dragover 就自动收起
+  setInterval(() => {
+    if (ep.classList.contains('dropping') && Date.now() - lastOver > 400) clearDrop();
+  }, 250);
+})();
+function compressImage(file, maxDim = 1600, quality = 0.82) {
+  return new Promise(res => {
+    const img = new Image();
+    img.onload = () => {
+      let { width: w, height: h } = img;
+      if (Math.max(w, h) > maxDim) {
+        const r = maxDim / Math.max(w, h); w = Math.round(w * r); h = Math.round(h * r);
+      }
+      const c = document.createElement('canvas'); c.width = w; c.height = h;
+      c.getContext('2d').drawImage(img, 0, 0, w, h);
+      c.toBlob(b => res(b || file), 'image/jpeg', quality);
+      URL.revokeObjectURL(img.src);
+    };
+    img.onerror = () => res(file);
+    img.src = URL.createObjectURL(file);
+  });
+}
+
+/* ---------- 逆地理（地图选点时解析地名） ---------- */
+async function reverseGeo(lat, lng) {
+  const key = localStorage.getItem('amap_key') || DEFAULT_AMAP_KEY;
+  if (!key) return null;
+  try {
+    const r = await fetch('https://restapi.amap.com/v3/geocode/regeo?key=' + key + '&location=' + lng.toFixed(6) + ',' + lat.toFixed(6));
+    const j = await r.json();
+    if (j.status === '1' && j.regeocode && j.regeocode.formatted_address) return j.regeocode.formatted_address;
+  } catch (e) {}
+  return null;
+}
+
+/* ---------- 编辑保存 ---------- */
+$('#editSave').addEventListener('click', async () => {
+  const title = $('#fTitle').value.trim();
+  const hasContent = editBlocks.some(b => (b.type === 'text' && b.text.trim()) || b.type !== 'text');
+  if (!title && !hasContent) { toast('先填点内容再保存'); return; }
+  const content = editBlocks
+    .filter(b => b.type !== 'text' || b.text.trim())
+    .map(b => {
+      if (b.type === 'text') return { type: 'text', text: b.text };
+      if (b.type === 'loc') return { type: 'loc', addr: b.addr, lat: b.lat, lng: b.lng, gcj: !!b.gcj };
+      return { type: b.type, blob: b.blob };
+    });
+  const media = content.filter(b => b.type === 'image' || b.type === 'video');
+  const note = content.filter(b => b.type === 'text').map(b => b.text).join('\n');
+  const addr = (content.find(b => b.type === 'loc') || {}).addr || '';
+  const old = editingId ? notes.find(x => x.id === editingId) : null;
+  const now = Date.now();
+  await dbPut({
+    id: editingId || uid(),
+    title, addr, note, media, content,
+    createdAt: old ? old.createdAt : now, updatedAt: now
+  });
+  hidePage('#editPage');
+  localStorage.setItem('shoudi_owner', '1'); // 标记站长浏览器，启动默认进「我的记录」
+  await loadNotes();
+  toast('已保存');
+});
+$('#editBack').addEventListener('click', () => hidePage('#editPage'));
+
+/* ---------- 地图选点（高德 JS API，可搜索任意城市；作为「地点块」插入正文） ---------- */
+const AMAP_JS_KEY = 'd7097d8099f990b0e21a4d6c7f5a7fcd';
+const AMAP_JS_SEC = '438a95c1591b7877c1ba4ab9e1ab6daa';
+let pickerMap = null, pickerMarker = null, pickedPoi = '', mapSearchPS = null;
+function ensureAmap(cb) {
+  if (window.AMap) { cb(); return; }
+  toast('正在加载地图…');
+  window._AMapSecurityConfig = { securityJsCode: AMAP_JS_SEC };
+  const s = document.createElement('script');
+  s.src = 'https://webapi.amap.com/maps?v=2.0&key=' + AMAP_JS_KEY + '&plugin=AMap.PlaceSearch';
+  s.onload = cb;
+  s.onerror = () => toast('地图加载失败，请检查网络');
+  document.head.appendChild(s);
+}
+function setPickerPos(lat, lng, name) {
+  pickedPoi = name || '';
+  if (!pickerMarker) {
+    pickerMarker = new AMap.Marker({ position: [lng, lat] });
+    pickerMap.add(pickerMarker);
+  } else {
+    pickerMarker.setPosition([lng, lat]);
+  }
+  pickerMap.setCenter([lng, lat]);
+  if (name) {
+    $('#mapTip').textContent = '已选：' + name;
+  } else {
+    $('#mapTip').textContent = '已选点：' + lat.toFixed(5) + ', ' + lng.toFixed(5) + '，正在解析地名…';
+    reverseGeo(lat, lng).then(addr => {
+      if (addr) { pickedPoi = addr; $('#mapTip').textContent = '已选：' + addr; }
+    });
+  }
+}
+function openMapPicker(pickMode, pickIndex) {
+  mapPickMode = pickMode || 'insert';
+  mapPickIndex = (pickMode === 'edit') ? pickIndex : -1;
+  showPage('#mapPage');
+  ensureAmap(() => {
+    if (!pickerMap) {
+      const exist = mapPickMode === 'edit' ? editBlocks[mapPickIndex] : null;
+      const c = exist && exist.lat ? [exist.lng, exist.lat] : [113.264385, 23.129112];
+      pickerMap = new AMap.Map('mapPicker', { zoom: exist ? 16 : 10, center: c });
+      pickerMap.on('click', e => setPickerPos(e.lnglat.getLat(), e.lnglat.getLng(), ''));
+      pickerSearchInit();
+    }
+    setTimeout(() => {
+      pickerMap.resize();
+      const exist = mapPickMode === 'edit' ? editBlocks[mapPickIndex] : null;
+      if (exist && exist.lat) setPickerPos(exist.lat, exist.lng, exist.addr);
+    }, 60);
+  });
+}
+function pickerSearchInit() {
+  mapSearchPS = new AMap.PlaceSearch({ pageSize: 10, panel: null, map: null });
+  const doSearch = () => {
+    const kw = $('#mapSearchInput').value.trim();
+    if (!kw) return;
+    $('#mapTip').textContent = '正在搜索「' + kw + '」…';
+    $('#mapPoiList').innerHTML = '';
+    mapSearchPS.search(kw, (status, result) => {
+      if (status === 'complete' && result.poiList && result.poiList.pois.length) {
+        $('#mapTip').textContent = '找到 ' + result.poiList.pois.length + ' 个结果，点选一个：';
+        $('#mapPoiList').innerHTML = result.poiList.pois.slice(0, 8).map((p, i) =>
+          '<div class="poi" data-i="' + i + '"><div>' + esc(p.name) + '</div>' +
+          '<div class="addr">' + esc((p.pname || '') + (p.cityname || '') + (p.adname || '') + (p.address || '')) + '</div></div>').join('');
+        const pois = result.poiList.pois;
+        $('#mapPoiList').querySelectorAll('.poi').forEach(el => el.addEventListener('click', () => {
+          const p = pois[+el.dataset.i];
+          setPickerPos(p.location.getLat(), p.location.getLng(), p.name + (p.address ? '（' + p.address + '）' : ''));
+          $('#mapPoiList').innerHTML = '';
+        }));
+      } else {
+        $('#mapTip').textContent = '没找到「' + kw + '」，换个关键词试试';
+      }
+    });
+  };
+  if ($('#mapSearchBtn').dataset.bound) return;
+  $('#mapSearchBtn').dataset.bound = '1';
+  $('#mapSearchBtn').addEventListener('click', doSearch);
+  $('#mapSearchInput').addEventListener('keydown', e => { if (e.key === 'Enter') doSearch(); });
+  $('#btnGeoQuick').addEventListener('click', () => {
+    if (!navigator.geolocation) { toast('当前浏览器不支持定位'); return; }
+    toast('正在获取当前位置…');
+    navigator.geolocation.getCurrentPosition(p => {
+      // 浏览器拿到的是 GPS(WGS84) 坐标，转换成高德坐标再上点
+      if (window.AMap && AMap.convertFrom) {
+        AMap.convertFrom([p.coords.longitude, p.coords.latitude], 'gps', (st, res) => {
+          const ll = res && res.info && res.info.locations && res.info.locations[0];
+          if (ll) setPickerPos(ll.getLat(), ll.getLng(), '');
+          else setPickerPos(p.coords.latitude, p.coords.longitude, '');
+        });
+      } else setPickerPos(p.coords.latitude, p.coords.longitude, '');
+    }, () => toast('定位失败，请检查浏览器定位权限'), { enableHighAccuracy: true, timeout: 10000 });
+  });
+}
+$('#tbLoc').addEventListener('click', () => openMapPicker('insert'));
+$('#mapCancel').addEventListener('click', () => hidePage('#mapPage'));
+$('#mapConfirm').addEventListener('click', () => {
+  if (!pickerMarker) { toast('请先在地图上点选位置'); return; }
+  const p = pickerMarker.getPosition();
+  const loc = { type: 'loc', addr: pickedPoi || '', lat: p.getLat(), lng: p.getLng(), gcj: true };
+  if (mapPickMode === 'edit' && editBlocks[mapPickIndex]) {
+    editBlocks[mapPickIndex] = loc;
+    toast('地点已更新');
+  } else {
+    const at = removeEmptyTextAt(insertPos());
+    editBlocks.splice(at, 0, loc);
+    insertAt = at; activeText = -1;
+    toast('地点已插入，点「＋文字」可在地点后继续写');
+  }
+  hidePage('#mapPage');
+  renderBlocks();
+});
+
+/* ---------- 导航（App 优先，网页兜底；按坐标系选参数） ---------- */
+function navTargets(n) {
+  if (!(n.lat && n.lng)) return null;
+  const lat = n.lat, lng = n.lng;
+  const gcj = !!n.gcj; // true=高德/火星坐标（地图选点），false=GPS原始坐标（取当前位置）
+  const name = encodeURIComponent(n.title || n.addr || '目的地');
+  const addr = encodeURIComponent(n.addr || '');
+  const and = /Android/i.test(navigator.userAgent);
+  const amapScheme = and ? 'androidamap' : 'iosamap';
+  return {
+    gd: {
+      app: amapScheme + '://viewMap?sourceApplication=shoudi&poiname=' + name + '&lat=' + lat + '&lon=' + lng + '&dev=' + (gcj ? '0' : '1'),
+      web: 'https://uri.amap.com/marker?position=' + lng + ',' + lat + '&name=' + name + '&src=shoudi&callnative=1&coordtype=' + (gcj ? 'gaode' : 'gps')
+    },
+    bd: {
+      app: 'baidumap://map/marker?location=' + lat + ',' + lng + '&title=' + name + '&content=' + addr + '&coord_type=' + (gcj ? 'gcj02' : 'wgs84') + '&src=shoudi',
+      web: 'https://api.map.baidu.com/marker?location=' + lat + ',' + lng + '&title=' + name + '&content=' + addr + '&output=html&src=shoudi&coord_type=' + (gcj ? 'gcj02' : 'wgs84')
+    },
+    qq: {
+      app: 'qqmap://map/marker?marker=coord:' + lat + ',' + lng + ';title:' + name + '&referer=shoudi',
+      web: 'https://apis.map.qq.com/uri/v1/marker?marker=coord:' + lat + ',' + lng + ',1;title:' + name + '&referer=shoudi&coord_type=' + (gcj ? 4 : 1)
+    }
+  };
+}
+function goNav(t) {
+  const isMobile = /Android|iPhone|iPad|iPod/i.test(navigator.userAgent);
+  if (!isMobile) { window.open(t.web, '_blank'); return; }
+  // 先尝试拉起 App，1.5s 后页面仍未隐藏则退回网页版
+  const timer = setTimeout(() => { if (!document.hidden) window.location.href = t.web; }, 1500);
+  document.addEventListener('visibilitychange', function h() {
+    if (document.hidden) clearTimeout(timer);
+    document.removeEventListener('visibilitychange', h);
+  });
+  window.location.href = t.app;
+}
+
+/* ---------- 详情页 ---------- */
+function openDetail(id) {
+  detailId = id;
+  detailList = activeList();
+  renderDetail();
+  showPage('#detailPage');
+}
+function renderDetail() {
+  const n = detailList.find(x => x.id === detailId);
+  if (!n) return;
+  const isPub = mode === 'pub';
+  const mediaAll = n.content.filter(b => b.type === 'image' || b.type === 'video');
+  // 连续媒体合并成三列九宫格，文字段落与地点卡片穿插（微信收藏排版）
+  let body = '', grid = [];
+  const flushGrid = () => {
+    if (!grid.length) return;
+    body += '<div class="d-grid">' + grid.map(({ b, mi }) =>
+      '<div class="d-thumb" data-mi="' + mi + '">' +
+        (b.type === 'image'
+          ? '<img src="' + mediaSrc(b) + '">'
+          : '<div class="vid-thumb">▶</div><span class="thumb-tag">视频</span>') +
+      '</div>').join('') + '</div>';
+    grid = [];
+  };
+  const locHtml = (b) => {
+    const t = navTargets({ title: b.addr || n.title, addr: b.addr, lat: b.lat, lng: b.lng, gcj: b.gcj });
+    const mapImg = (b.lat && b.lng)
+      ? '<img src="https://restapi.amap.com/v3/staticmap?location=' + b.lng + ',' + b.lat + '&zoom=15&size=640*280&scale=2&markers=mid,0x1A6EE0,:' + b.lng + ',' + b.lat + '&key=' + DEFAULT_AMAP_KEY + '">'
+      : '';
+    return '<div class="loc-card" data-gd="' + esc(t ? t.gd.app : '') + '" data-gdw="' + esc(t ? t.gd.web : '') + '">' + mapImg +
+      '<div class="loc-line"><svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="#888" stroke-width="2"><path d="M12 21s-7-5.5-7-11a7 7 0 0 1 14 0c0 5.5-7 11-7 11z"/><circle cx="12" cy="10" r="2.5"/></svg>' +
+      '<span style="flex:1">' + (esc(b.addr) || '地点') + '</span><span style="color:var(--accent);font-size:12px;flex-shrink:0">🧭 导航 ›</span></div></div>';
+  };
+  n.content.forEach(b => {
+    if (b.type === 'text') { flushGrid(); body += '<div class="d-note">' + esc(b.text) + '</div>'; }
+    else if (b.type === 'loc') { flushGrid(); body += locHtml(b); }
+    else grid.push({ b, mi: mediaAll.indexOf(b) });
+  });
+  flushGrid();
+  $('#dBody').innerHTML =
+    '<div class="d-title">' + esc(n.title) + (isPub ? '<span class="pub-badge">已发布</span>' : '') + '</div>' +
+    ((fmtDate(n.createdAt) || fmtDate(n.updatedAt)) ? '<div class="d-time">🕒 ' +
+      (fmtDate(n.createdAt) ? '记录于 ' + fmtDate(n.createdAt) : '') +
+      (fmtDate(n.updatedAt) && n.updatedAt !== n.createdAt ? ' · 更新于 ' + fmtDate(n.updatedAt) : '') +
+    '</div>' : '') +
+    (body ? '<div class="d-content">' + body + '</div>' : '<div class="empty" style="padding:30px"><p>这条记录没有内容</p></div>');
+  // 已发布（访客视图）隐藏编辑入口，只能查看；站长可从云端直接删除
+  document.getElementById('dEdit').style.display = isPub ? 'none' : '';
+  // 头部分享按钮：复制单条链接（?id=记录编号，打开只显示这条）
+  const shareBtn = document.getElementById('dShareBtn');
+  shareBtn.style.display = isPub ? '' : 'none';
+  if (isPub) shareBtn.onclick = () => copyShareLink(n.id);
+  document.getElementById('dMore').onclick = () => openRecordMenu(n.id, isPub);
+  // 点击地点卡片 = 直接跳高德导航（App 优先）
+  $('#dBody').querySelectorAll('.loc-card').forEach(card => card.addEventListener('click', () => {
+    if (!card.dataset.gd) return;
+    goNav({ app: card.dataset.gd, web: card.dataset.gdw });
+  }));
+  $('#dBody').querySelectorAll('.d-thumb').forEach(th =>
+    th.addEventListener('click', () => showViewer(mediaAll, +th.dataset.mi)));
+}
+$('#dBack').addEventListener('click', () => hidePage('#detailPage'));
+$('#dEdit').addEventListener('click', () => {
+  if (mode === 'pub') { toast('线上发布内容为只读，请到「我的记录」里编辑'); return; }
+  hidePage('#detailPage'); openEdit(detailId);
+});
+
+/* ---------- 图片/视频查看（支持左右切换与滑动翻页） ---------- */
+let viewerList = [], viewerIdx = 0;
+function showViewer(mediaList, idx) {
+  viewerList = mediaList; viewerIdx = idx;
+  renderViewer();
+}
+function renderViewer() {
+  const m = viewerList[viewerIdx]; if (!m) return;
+  const src = mediaSrc(m);
+  $('#viewerContent').innerHTML = m.type === 'image'
+    ? '<img src="' + src + '">'
+    : '<video src="' + src + '" controls autoplay playsinline></video>';
+  $('#viewer').classList.add('show');
+  const multi = viewerList.length > 1;
+  $('#viewerPrev').classList.toggle('show', multi);
+  $('#viewerNext').classList.toggle('show', multi);
+  $('#viewerCounter').textContent = multi ? (viewerIdx + 1) + ' / ' + viewerList.length : '';
+}
+function viewerStep(d) {
+  if (viewerList.length < 2) return;
+  viewerIdx = (viewerIdx + d + viewerList.length) % viewerList.length;
+  renderViewer();
+}
+$('#viewerPrev').addEventListener('click', e => { e.stopPropagation(); viewerStep(-1); });
+$('#viewerNext').addEventListener('click', e => { e.stopPropagation(); viewerStep(1); });
+let vTouchX = null, vTouchY = null;
+$('#viewer').addEventListener('touchstart', e => {
+  vTouchX = e.touches[0].clientX; vTouchY = e.touches[0].clientY;
+}, { passive: true });
+$('#viewer').addEventListener('touchend', e => {
+  if (vTouchX === null) return;
+  const dx = e.changedTouches[0].clientX - vTouchX;
+  const dy = e.changedTouches[0].clientY - vTouchY;
+  if (Math.abs(dx) > 60 && Math.abs(dx) > Math.abs(dy) * 1.5) viewerStep(dx < 0 ? 1 : -1);
+  vTouchX = null;
+}, { passive: true });
+document.addEventListener('keydown', e => {
+  if (!$('#viewer').classList.contains('show')) return;
+  if (e.key === 'ArrowLeft') viewerStep(-1);
+  if (e.key === 'ArrowRight') viewerStep(1);
+  if (e.key === 'Escape') $('#viewer').classList.remove('show');
+});
+$('#viewerClose').addEventListener('click', () => $('#viewer').classList.remove('show'));
+$('#viewer').addEventListener('click', e => { if (e.target.id === 'viewer') $('#viewer').classList.remove('show'); });
+
+/* ---------- 通用工具 ---------- */
+function blobToDataURL(blob) {
+  return new Promise(res => {
+    const r = new FileReader();
+    r.onload = () => res(r.result); r.readAsDataURL(blob);
+  });
+}
+
+/* ---------- 发布 ---------- */
+$('#btnPublish').addEventListener('click', async () => {
+  if (!notes.length) { toast('还没有可发布的记录'); return; }
+  if (cloudReady()) { await publishToCos(); return; }
+  // 未配置云端：降级为 data.json 下载（发回给小匠部署）
+  if (!confirm('尚未配置云端存储（到「数据管理」填写 Supabase 参数即可）。\n现在将生成 data.json 文件，需发给小匠重新部署才能生效。继续？')) return;
+  const dataJson = await buildDataJson();
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(dataJson.blob);
+  a.download = 'data.json';
+  a.click();
+  setTimeout(() => URL.revokeObjectURL(a.href), 5000);
+  toast('已生成 data.json：把它发到 WorkBuddy 对话框，说「重新部署」即可上线', 6000);
+});
+async function buildDataJson() {
+  const out = [];
+  for (const n of notes) {
+    const content = [];
+    for (const b of n.content) {
+      if (b.type === 'text') { content.push(b); continue; }
+      if (b.type === 'loc') { content.push(b); continue; }
+      if (b.type !== 'image') continue;
+      content.push({ type: 'image', data: await blobToDataURL(await compressImage(b.blob, 1280, 0.72)) });
+    }
+    out.push({ ...n, content, note: undefined, media: undefined });
+  }
+  return { blob: new Blob([JSON.stringify({ app: 'venue_workbench', ver: 2, publishedAt: Date.now(), notes: out })],
+    { type: 'application/json' }), notes: out };
+}
+// 内容指纹：同一张图/同一个视频每次发布都得到相同的文件名 → 重复发布只覆盖，不产生副本
+async function blobHash(blob) {
+  try {
+    const buf = await blob.arrayBuffer();
+    const d = await crypto.subtle.digest('SHA-256', buf);
+    return [...new Uint8Array(d)].map(b => b.toString(16).padStart(2, '0')).join('').slice(0, 24);
+  } catch (e) { return uid(); }
+}
+function mediaExt(blob) {
+  const t = ((blob && blob.type) || '').toLowerCase();
+  if (t.indexOf('quicktime') >= 0) return 'mov';
+  if (t.indexOf('webm') >= 0) return 'webm';
+  return 'mp4';
+}
+async function publishToCos(onlyId) {
+  if (USE_NOTES_DB) return publishToNotes(onlyId);
+  if (!cloudReady()) { toast('云端未配置，请到「数据管理」填写存储参数', 4000); return; }
+  const targets = onlyId ? [notes.find(x => x.id === onlyId)].filter(Boolean) : notes;
+  if (!targets.length) { toast('没有可发布的记录'); return; }
+  const imgs = targets.reduce((s, n) => s + n.content.filter(b => b.type === 'image').length, 0);
+  const vids = targets.reduce((s, n) => s + n.content.filter(b => b.type === 'video').length, 0);
+  const scope = onlyId ? '「' + (targets[0].title || '无标题') + '」这 1 条' : '全部 ' + targets.length + ' 条';
+  const vidHint = vids ? '、' + vids + ' 个视频' : '';
+  if (window._publishing) { toast('正在发布中，请稍候…', 2500); return; }
+  window._publishing = true;
+  toast('开始发布' + scope + '（' + imgs + ' 张图' + vidHint + '），请稍候…', 4000);
+  try {
+    // 拉取云端现有内容（单条发布用于合并；全量发布用于清理被移除记录的旧媒体）
+    let prevCloud = [];
+    try { prevCloud = await cloudReadData(); } catch (e) { prevCloud = pubNotes.slice(); }
+    // 云端现有文件清单：只有云端确实没有该文件时才上传（既避免重复，也能自动补回被删掉的文件）
+    let cloudKeysNow = null;
+    try { cloudKeysNow = await cloudListKeys(); } catch (e) { cloudKeysNow = null; }
+    const notesOut = [];
+    const total = imgs + vids;
+    let done = 0;      // 本次实际上传的媒体数
+    let skipped = 0;   // 内容未变、云端已有、直接跳过的媒体数
+    for (const n of targets) {
+      const content = [];
+      for (const b of n.content) {
+        if (b.type === 'text') { content.push(b); continue; }
+        if (b.type === 'loc') { content.push(b); continue; }
+        if (b.type === 'image' || b.type === 'video') {
+          // 媒体块：优先复用已在云端的同一文件（文件名 = 内容指纹）
+          if (!b.blob && b.url) { content.push({ type: b.type, url: b.url, cloudKey: b.cloudKey || '' }); continue; }
+          if (b.type === 'video' && b.blob.size > 100 * 1024 * 1024) { toast('一个视频超过 100MB，已跳过', 4000); continue; }
+          const key = b.type === 'image'
+            ? 'img/' + await blobHash(b.blob) + '.jpg'
+            : 'video/' + await blobHash(b.blob) + '.' + mediaExt(b.blob);
+          const tail = key.slice(key.indexOf('/') + 1);
+          const inCloud = cloudKeysNow
+            ? cloudKeysNow.has(key)                                     // 以云端清单为准
+            : (b.cloudKey === key || (b.url && b.url.indexOf(tail) >= 0)); // 清单拿不到时的兜底
+          if (inCloud) {
+            // 内容没变 → 云端已有同一个文件，跳过上传（重复发布不再重复上传）
+            content.push({ type: b.type, url: b.url || cloudPublicUrl(key), cloudKey: key });
+            skipped++;
+            continue;
+          }
+          const url = b.type === 'image'
+            ? await cloudUpload(key, await compressImage(b.blob, 1280, 0.72), 'image/jpeg')
+            : await cloudUpload(key, b.blob, b.blob.type || 'video/mp4');
+          content.push({ type: b.type, url, cloudKey: key });
+          b.cloudKey = key;   // 记下内容指纹，下次发布可跳过
+          done++;
+          toast(b.type === 'image' ? '正在上传 ' + done + '/' + total + '…'
+            : '正在上传视频 ' + done + '/' + total + '…（大文件请耐心等待）', b.type === 'image' ? 3000 : 8000);
+        }
+      }
+      notesOut.push({
+        id: n.id, title: n.title, addr: n.addr, fields: n.fields,
+        createdAt: n.createdAt, updatedAt: n.updatedAt,
+        pub: pubId(),
+        content
+      });
+      try { await dbPut(n); } catch (e) {}   // 保存媒体指纹，下次发布自动跳过未改动的图片视频
+    }
+    const _merged = onlyId
+      ? [...notesOut, ...prevCloud.filter(n => n.id !== onlyId)]
+      : notesOut;
+    // 去重保险：同一 id 只保留一份，云端不会出现重复记录
+    const _seen = new Set();
+    const finalNotes = _merged.filter(n => n && n.id && !_seen.has(n.id) && _seen.add(n.id));
+    // 清理不再使用的旧媒体，避免云端冗余
+    const newKeys = new Set();
+    finalNotes.forEach(n => cloudMediaKeys(n).forEach(k => newKeys.add(k)));
+    let removedMedia = 0;
+    for (const oldN of prevCloud) {
+      for (const k of cloudMediaKeys(oldN)) {
+        if (!newKeys.has(k)) { try { await cloudDelete(k); removedMedia++; } catch (e) {} }
+      }
+    }
+    await cloudPutData(finalNotes);
+    pubNotes = finalNotes.map(n => migrate({ ...n }));
+    $('#pubCnt').textContent = pubNotes.length ? ' ' + pubNotes.length : '';
+    const wasPublished = onlyId ? prevCloud.some(x => x.id === onlyId) : false;
+    toast((wasPublished ? '✅ 已更新「' : '✅ 已发布「') + (targets[0].title || '记录') + '」到云端！' +
+      (skipped ? '（' + skipped + ' 个未改动的文件已跳过）' : '') +
+      (removedMedia ? '（已清理旧文件 ' + removedMedia + ' 个）' : ''), 4000);
+    localStorage.setItem('shoudi_owner', '1');
+    mode = 'pub';
+    $('#modeSwitch').querySelectorAll('.mode').forEach(x =>
+      x.classList.toggle('active', x.dataset.mode === 'pub'));
+    renderList();
+  } catch (e) {
+    const m = String(e.message || '');
+    if (m.indexOf('451') >= 0 || m.indexOf('欠费') >= 0) {
+      toast('腾讯云已欠费停服（HTTP 451）。请到「数据管理 → 存储服务」切换为 Supabase 后重试', 7000);
+    } else {
+      toast('发布失败：' + m + '（检查存储桶策略/CORS 设置）', 5000);
+    }
+  } finally {
+    window._publishing = false;
+  }
+}
+
+/* ---------- 通用：底部动作表 · 撤销条 · 记录操作 · 左滑 ---------- */
+function showSheet(title, items) {
+  $('#sheet').innerHTML =
+    (title ? '<div class="sheet-title">' + esc(title) + '</div>' : '') +
+    items.map((it, i) => '<div class="sheet-item' + (it.danger ? ' danger' : '') + '" data-i="' + i + '">' + it.label + '</div>').join('') +
+    '<div class="sheet-item sheet-cancel" data-cancel="1">取消</div>';
+  window._sheetItems = items;
+  $('#sheetWrap').classList.add('show');
+}
+function hideSheet() { $('#sheetWrap').classList.remove('show'); }
+$('#sheet').addEventListener('click', e => {
+  if (e.target.closest('[data-cancel]')) { hideSheet(); return; }
+  const it = e.target.closest('[data-i]');
+  if (!it) return;
+  const act = (window._sheetItems || [])[+it.dataset.i];
+  hideSheet();
+  if (act && act.fn) setTimeout(act.fn, 160);
+});
+$('#sheetMask').addEventListener('click', hideSheet);
+
+function showUndo(msg, onUndo, ms) {
+  $('#undoMsg').textContent = msg;
+  $('#undoBar').classList.add('show');
+  window._undoFn = onUndo;
+  clearTimeout(window._undoTimer);
+  window._undoTimer = setTimeout(() => {
+    $('#undoBar').classList.remove('show');
+    window._undoFn = null;
+  }, ms || 6000);
+}
+$('#undoBtn').addEventListener('click', () => {
+  const f = window._undoFn;
+  clearTimeout(window._undoTimer);
+  $('#undoBar').classList.remove('show');
+  window._undoFn = null;
+  if (f) f();
+});
+
+async function copyShareLink(id) {
+  const link = location.origin + location.pathname + '?id=' + id;
+  let ok = false;
+  try {
+    if (navigator.clipboard && navigator.clipboard.writeText) { await navigator.clipboard.writeText(link); ok = true; }
+  } catch (e) {}
+  if (!ok) {
+    const ta = document.createElement('textarea');
+    ta.value = link; ta.style.position = 'fixed'; ta.style.opacity = '0';
+    document.body.appendChild(ta); ta.select();
+    try { ok = document.execCommand('copy'); } catch (e) {}
+    ta.remove();
+  }
+  toast(ok ? '链接已复制，去微信粘贴发给朋友' : '复制失败，长按地址栏手动复制', 3000);
+}
+
+// 删除本地记录（可撤销）；已发布的记录会提示云端版本仍在
+async function deleteLocalNote(id) {
+  const n = notes.find(x => x.id === id);
+  if (!n) { toast('记录不存在'); return; }
+  const published = pubNotes.some(p => p.id === id);
+  await dbDel(id);
+  await loadNotes();
+  renderList();
+  showUndo('已删除「' + (n.title || '未命名') + '」' + (published ? '（云端版本仍在）' : ''), async () => {
+    await dbPut(n);
+    await loadNotes();
+    renderList();
+    toast('已撤销删除');
+  });
+  if (published) toast('云端版本仍保留，可在「已发布」里删除', 3200);
+}
+
+// 从云端删除（不弹确认，带 6 秒撤销；撤销窗口内不删媒体文件 → 撤销即完全恢复）
+async function removeFromCloud(id) {
+  if (USE_NOTES_DB) return removeNoteFromDB(id);
+  if (!cloudReady()) { toast('云端未配置'); return; }
+  const n = pubNotes.find(x => x.id === id) || notes.find(x => x.id === id) || {};
+  if (!canManageNote(n)) { toast('这条不是你发布的，无权删除', 4000); return; }
+  try {
+    try { pubNotes = await loadPublishedFromCos(); } catch (e) {}
+    const target = pubNotes.find(x => x.id === id);
+    if (!target) { toast('云端没有这条记录'); return; }
+    const remaining = pubNotes.filter(x => x.id !== id);
+    await cloudPutData(remaining);
+    pubNotes = remaining.map(x => migrate({ ...x }));
+    $('#pubCnt').textContent = pubNotes.length ? ' ' + pubNotes.length : '';
+    if (detailId === id) hidePage('#detailPage');
+    renderList();
+    const keys = cloudMediaKeys(target);
+    let undone = false;
+    showUndo('已从云端删除「' + (n.title || '未命名') + '」', async () => {
+      undone = true;
+      try {
+        await cloudPutData([target, ...pubNotes]);
+        pubNotes = await cloudReadData();
+        $('#pubCnt').textContent = pubNotes.length ? ' ' + pubNotes.length : '';
+        renderList();
+        toast('已恢复该记录');
+      } catch (e) { toast('恢复失败：' + e.message, 4000); }
+    }, 6000);
+    // 撤销窗口结束后，才真正删除图片/视频文件
+    setTimeout(() => {
+      if (undone) return;
+      keys.forEach(k => { cloudDelete(k).catch(() => {}); });
+    }, 6600);
+  } catch (e) { toast('删除失败：' + e.message, 4000); }
+}
+
+// 撤销发布 = 从云端移除（本地记录保留）
+async function unpublishNote(id) { return removeFromCloud(id); }
+
+// 记录操作菜单（卡片「⋯」与详情页「⋯」共用）
+function openRecordMenu(id, forcePub) {
+  const inPub = forcePub === undefined ? mode === 'pub' : forcePub;
+  const n = (inPub ? pubNotes : notes).find(x => x.id === id) ||
+            notes.find(x => x.id === id) || pubNotes.find(x => x.id === id) || {};
+  const published = pubNotes.some(p => p.id === id);
+  const items = [];
+  const mine = canManageNote(n);
+  if (inPub) {
+    items.push({ label: '🔗 复制分享链接', fn: () => copyShareLink(id) });
+    if (mine) items.push({ label: '🗑 从云端删除', danger: true, fn: () => removeFromCloud(id) });
+  } else {
+    items.push({ label: published ? '☁️ 更新到云端' : '☁️ 发布到云端', fn: () => publishToCos(id) });
+    if (published && mine) {
+      items.push({ label: '🔗 复制分享链接', fn: () => copyShareLink(id) });
+      items.push({ label: '↩️ 撤销发布', fn: () => unpublishNote(id) });
+    }
+    items.push({ label: '🗑 删除记录', danger: true, fn: () => deleteLocalNote(id) });
+  }
+  showSheet(n.title || '记录操作', items);
+}
+
+/* ---------- 列表左滑露出操作（仅「我的记录」：已发布视图长按是拖拽排序，避免抢手势） ---------- */
+function closeRow(row) {
+  row.classList.remove('open');
+  const c = row.querySelector('.note-card');
+  if (c) c.style.transform = '';
+}
+function closeAllRows() {
+  document.querySelectorAll('#list .swipe-row.open').forEach(closeRow);
+}
+function runSwipeAction(act, id) {
+  closeAllRows();
+  if (act === 'push') publishToCos(id);
+  else if (act === 'del') deleteLocalNote(id);
+  else if (act === 'cloud-del') removeFromCloud(id);
+}
+(function initSwipe() {
+  const list = document.getElementById('list');
+  if (!list) return;
+  let st = null;
+  const cardOf = row => row.querySelector('.note-card');
+  list.addEventListener('pointerdown', e => {
+    if (mode !== 'mine' || e.button) return;
+    if (e.target.closest('.card-more') || e.target.closest('.swipe-btn')) return;
+    const row = e.target.closest('.swipe-row');
+    if (!row || !row.parentElement) return;
+    const acts = row.querySelector('.swipe-actions');
+    if (!acts) return;
+    st = { row, x0: e.clientX, y0: e.clientY, off: 0, w: acts.offsetWidth, axis: null };
+  });
+  list.addEventListener('pointermove', e => {
+    if (!st) return;
+    const dx = e.clientX - st.x0, dy = e.clientY - st.y0;
+    if (!st.axis) {
+      if (Math.abs(dx) < 8 && Math.abs(dy) < 8) return;
+      st.axis = Math.abs(dx) > Math.abs(dy) ? 'x' : 'y';
+      if (st.axis === 'y') { st = null; return; }   // 判定为纵向滚动，交还浏览器
+      document.querySelectorAll('#list .swipe-row.open').forEach(r => { if (r !== st.row) closeRow(r); });
+      st.row.classList.add('swiping');
+    }
+    const base = st.row.classList.contains('open') ? -st.w : 0;
+    const off = Math.min(0, Math.max(-st.w - 24, base + dx));
+    st.off = off;
+    cardOf(st.row).style.transform = 'translateX(' + off + 'px)';
+  });
+  const finish = () => {
+    if (!st) return;
+    const card = cardOf(st.row);
+    const open = st.off < -st.w * 0.4;
+    const swiped = st.axis === 'x' && Math.abs(st.off) > 6;   // 真的横向拖过才屏蔽点击
+    st.row.classList.remove('swiping');
+    st.row.classList.toggle('open', open);
+    card.style.transform = open ? 'translateX(-' + st.w + 'px)' : '';
+    if (swiped) window._swipeUntil = Date.now() + 350;
+    st = null;
+  };
+  list.addEventListener('pointerup', finish);
+  list.addEventListener('pointercancel', finish);
+  document.addEventListener('click', e => {
+    if (e.target.closest('#list')) return;
+    closeAllRows();
+  });
+})();
+
+/* ---------- 账号模式（L2）：Supabase Auth + notes 表（仅本人可改，管理员可管理全部） ---------- */
+function authSess() { try { return JSON.parse(localStorage.getItem('supa_session') || 'null'); } catch (e) { return null; } }
+function authToken() { const s = authSess(); return s && s.access_token ? s.access_token : null; }
+function authUser() { const s = authSess(); return s && s.user ? s.user : null; }
+function authEnabled() { return !!authToken() && localStorage.getItem('supa_auth') === '1'; }
+function notesScopeAll() { return localStorage.getItem('notes_scope') === 'all'; }
+
+async function authRequest(path, body) {
+  const c = supaCfg(); if (!c) throw new Error('云端未配置');
+  const r = await fetch(c.url + '/auth/v1/' + path, {
+    method: 'POST', headers: { apikey: c.anon, 'Content-Type': 'application/json' }, body: JSON.stringify(body)
+  });
+  const d = await r.json().catch(() => ({}));
+  if (!r.ok) throw new Error(d.error_description || d.msg || d.error || ('HTTP ' + r.status));
+  return d;
+}
+async function authSignIn(email, pw) {
+  const d = await authRequest('token?grant_type=password', { email, password: pw });
+  localStorage.setItem('supa_session', JSON.stringify(d));
+  localStorage.setItem('supa_auth', '1');
+  return d;
+}
+// 匿名身份：不填邮箱密码也能发布，归属权记在这个临时身份下（可在本机管理）
+async function authSignInAnonymous() {
+  const c = supaCfg(); if (!c) throw new Error('云端未配置');
+  const r = await fetch(c.url + '/auth/v1/signup', {
+    method: 'POST',
+    headers: { apikey: c.anon, 'Content-Type': 'application/json' },
+    body: JSON.stringify({ data: {}, gotrue_meta_security: {} })
+  });
+  const d = await r.json().catch(() => ({}));
+  if (!r.ok || !d.access_token) {
+    throw new Error(d.msg || d.error_description || d.error || ('匿名登录失败 HTTP ' + r.status));
+  }
+  localStorage.setItem('supa_session', JSON.stringify(d));
+  localStorage.setItem('supa_auth', '1');
+  localStorage.setItem('supa_anon', '1');
+  return d;
+}
+async function authSignUp(email, pw) {
+  const d = await authRequest('signup', { email, password: pw });
+  if (d.access_token) {
+    localStorage.setItem('supa_session', JSON.stringify(d));
+    localStorage.setItem('supa_auth', '1');
+  }
+  return d;
+}
+function authSignOut() {
+  localStorage.removeItem('supa_session');
+  localStorage.removeItem('supa_auth');
+  localStorage.removeItem('notes_scope');
+}
+async function authRefresh() {
+  const s = authSess(); if (!s || !s.refresh_token) return null;
+  try {
+    const d = await authRequest('token?grant_type=refresh_token', { refresh_token: s.refresh_token });
+    localStorage.setItem('supa_session', JSON.stringify(d));
+    return d;
+  } catch (e) { return null; }
+}
+
+async function restReq(path, opts) {
+  const c = supaCfg(); if (!c) throw new Error('云端未配置');
+  const headers = Object.assign({
+    apikey: c.anon,
+    Authorization: 'Bearer ' + (authToken() || c.anon),
+    'Content-Type': 'application/json'
+  }, (opts && opts.headers) || {});
+  const send = () => fetch(c.url + '/rest/v1/' + path, Object.assign({}, opts, { headers }));
+  let r = await send();
+  if (r.status === 401 && authSess() && authSess().refresh_token) {
+    const d = await authRefresh();
+    if (d) { headers.Authorization = 'Bearer ' + d.access_token; r = await send(); }
+  }
+  if (!r.ok) {
+    const t = await r.text().catch(() => '');
+    throw new Error((t.replace(/\s+/g, ' ').slice(0, 150)) || ('HTTP ' + r.status));
+  }
+  if (r.status === 204) return null;
+  return r.json().catch(() => null);
+}
+const restGet = path => restReq(path, { method: 'GET' });
+const restPost = (path, body, prefer) => restReq(path, { method: 'POST', headers: prefer ? { Prefer: prefer } : {}, body: JSON.stringify(body) });
+const restDelete = path => restReq(path, { method: 'DELETE' });
+
+function noteToRow(n) {
+  return {
+    id: n.id, title: n.title || '', addr: n.addr || '', fields: n.fields || [], content: n.content || [],
+    created_at: n.createdAt || Date.now(), updated_at: n.updatedAt || Date.now(), published: true, pub_id: pubId()
+  };
+}
+function rowToNote(r) {
+  return migrate({
+    id: r.id, title: r.title, addr: r.addr, fields: r.fields || [], content: r.content || [],
+    createdAt: r.created_at, updatedAt: r.updated_at, pub: r.pub_id,
+    owner: r.owner, published: r.published
+  });
+}
+
+// 谁能管理这条云端记录：本人、管理员（账号模式）；非账号模式沿用旧的发布者判定
+function canManageNote(n) {
+  if (!USE_NOTES_DB) return canDeletePub(n) || localStorage.getItem('shoudi_owner') === '1';
+  const u = authUser();
+  if (!u) return false;
+  if (window._isAdmin === true) return true;
+  return !!n && n.owner === u.id;
+}
+async function isAdmin() {
+  const u = authUser();
+  if (!u) { window._isAdmin = false; return false; }
+  try {
+    const rows = await restGet('admins?select=uid&uid=eq.' + u.id);
+    window._isAdmin = Array.isArray(rows) && rows.length > 0;
+  } catch (e) { window._isAdmin = false; }
+  return window._isAdmin;
+}
+
+// 账号模式发布：媒体上传到存储桶 + 记录写入 notes 表（owner 由数据库按登录身份记录）
+async function publishToNotes(onlyId) {
+  if (!supaCfg()) { toast('云端未配置'); return; }
+  if (!authUser()) {
+    // 没登录就先拿一个匿名身份（免注册，归属权照样记在你名下）
+    try { await authSignInAnonymous(); toast('已创建本机身份，开始发布…', 3000); }
+    catch (e) { toast('发布需要本机身份，请到「数据管理」登录或开启匿名登录：' + e.message, 6000); return; }
+  }
+  if (window._publishing) { toast('正在发布中，请稍候…', 2500); return; }
+  const targets = onlyId ? [notes.find(x => x.id === onlyId)].filter(Boolean) : notes;
+  if (!targets.length) { toast('没有可发布的记录'); return; }
+  window._publishing = true;
+  toast('开始发布 ' + targets.length + ' 条，请稍候…', 4000);
+  try {
+    const cloudKeysNow = await cloudListKeys().catch(() => null);
+    const total = targets.reduce((s, n) => s + n.content.filter(b => b.type === 'image' || b.type === 'video').length, 0);
+    let done = 0, skipped = 0;
+    const rows = [];
+    for (const n of targets) {
+      const content = [];
+      for (const b of n.content) {
+        if (b.type === 'text' || b.type === 'loc') { content.push(b); continue; }
+        if (!b.blob && b.url) { content.push({ type: b.type, url: b.url, cloudKey: b.cloudKey || '' }); continue; }
+        if (b.type === 'video' && b.blob.size > 100 * 1024 * 1024) { toast('一个视频超过 100MB，已跳过', 4000); continue; }
+        const key = b.type === 'image'
+          ? 'img/' + await blobHash(b.blob) + '.jpg'
+          : 'video/' + await blobHash(b.blob) + '.' + mediaExt(b.blob);
+        const tail = key.slice(key.indexOf('/') + 1);
+        const inCloud = cloudKeysNow ? cloudKeysNow.has(key) : (b.cloudKey === key || (b.url && b.url.indexOf(tail) >= 0));
+        if (inCloud) { content.push({ type: b.type, url: b.url || cloudPublicUrl(key), cloudKey: key }); skipped++; continue; }
+        const url = b.type === 'image'
+          ? await cloudUpload(key, await compressImage(b.blob, 1280, 0.72), 'image/jpeg')
+          : await cloudUpload(key, b.blob, b.blob.type || 'video/mp4');
+        content.push({ type: b.type, url, cloudKey: key });
+        b.cloudKey = key;
+        done++;
+        toast('正在上传 ' + done + '/' + total + '…', 3000);
+      }
+      rows.push(Object.assign(noteToRow(n), { content }));
+      try { await dbPut(n); } catch (e) {}
+    }
+    await restPost('notes?on_conflict=id', rows, 'resolution=merge-duplicates');
+    pubNotes = await cloudReadData();
+    await syncLegacySnapshot();
+    $('#pubCnt').textContent = pubNotes.length ? ' ' + pubNotes.length : '';
+    localStorage.setItem('shoudi_owner', '1');
+    mode = 'pub';
+    $('#modeSwitch').querySelectorAll('.mode').forEach(x => x.classList.toggle('active', x.dataset.mode === 'pub'));
+    renderList();
+    toast('✅ 已发布到你的账号（' + rows.length + ' 条' + (skipped ? '，跳过 ' + skipped + ' 个未改动文件' : '') + '）', 4000);
+  } catch (e) {
+    toast('发布失败：' + e.message, 6000);
+  } finally { window._publishing = false; }
+}
+
+// 把当前云端记录同步写一份旧格式 data.json（老页面缓存/读取失败时的兜底数据源）
+async function syncLegacySnapshot() {
+  try {
+    const snap = pubNotes.map(n => ({
+      id: n.id, title: n.title, addr: n.addr, fields: n.fields, content: n.content,
+      createdAt: n.createdAt, updatedAt: n.updatedAt, pub: n.pub
+    }));
+    await cloudPutData(snap);
+  } catch (e) { console.warn('同步旧格式快照失败（不影响使用）', e); }
+}
+
+// 账号模式删除：删 notes 行；撤销窗口结束后再删媒体文件
+async function removeNoteFromDB(id) {
+  if (!authUser()) { toast('请先登录账号', 3000); return; }
+  const target = pubNotes.find(x => x.id === id);
+  if (target && !canManageNote(target)) { toast('这条不是你发布的，无权删除', 4000); return; }
+  try {
+    // 用 return=representation 核实是否真的删掉了（数据库拦截时会返回空数组）
+    const deleted = await restReq('notes?id=eq.' + encodeURIComponent(id), {
+      method: 'DELETE', headers: { Prefer: 'return=representation' }
+    });
+    if (!Array.isArray(deleted) || !deleted.length) {
+      toast('云端拒绝删除：你只能删除自己发布的记录', 5000);
+      await refreshCloudState();
+      return;
+    }
+    pubNotes = pubNotes.filter(x => x.id !== id);
+    await syncLegacySnapshot();
+    $('#pubCnt').textContent = pubNotes.length ? ' ' + pubNotes.length : '';
+    if (detailId === id) hidePage('#detailPage');
+    renderList();
+    if (!target) { toast('已从云端删除', 3000); return; }
+    const keys = cloudMediaKeys(target);
+    let undone = false;
+    showUndo('已从云端删除「' + (target.title || '未命名') + '」', async () => {
+      undone = true;
+      try {
+        await restPost('notes', [noteToRow(target)], 'resolution=merge-duplicates');
+        pubNotes = await cloudReadData();
+        $('#pubCnt').textContent = pubNotes.length ? ' ' + pubNotes.length : '';
+        renderList();
+        toast('已恢复该记录');
+      } catch (e) { toast('恢复失败：' + e.message, 4000); }
+    }, 6000);
+    setTimeout(() => { if (!undone) keys.forEach(k => cloudDelete(k).catch(() => {})); }, 6600);
+  } catch (e) {
+    toast('删除失败：' + (String(e.message).indexOf('row-level security') >= 0 ? '只能删除自己的记录（管理员除外）' : e.message), 6000);
+  }
+}
+
+// 把云端现有内容（老 data.json）迁到当前登录账号名下
+async function migrateCloudToAccount() {
+  if (!authUser()) { toast('请先登录', 3000); return; }
+  const c = supaCfg(); if (!c) { toast('云端未配置'); return; }
+  try {
+    const r = await fetch(c.url + '/storage/v1/object/public/' + c.bucket + '/data.json?t=' + Date.now(), { cache: 'no-store' });
+    if (!r.ok) { toast('云端没有可迁移的内容'); return; }
+    const d = await r.json();
+    const rows = (d.notes || []).map(noteToRow);
+    if (!rows.length) { toast('云端没有可迁移的内容'); return; }
+    await restPost('notes?on_conflict=id', rows, 'resolution=merge-duplicates');
+    toast('已迁移 ' + rows.length + ' 条到你名下（重新部署后生效）', 6000);
+    pubNotes = await cloudReadData();
+    renderList();
+  } catch (e) { toast('迁移失败：' + e.message, 5000); }
+}
+
+async function updateAcctUI() {
+  const guest = document.getElementById('acctGuest');
+  const userBox = document.getElementById('acctUser');
+  const st = document.getElementById('acctStatus');
+  if (!guest || !userBox) return;
+  const em = document.getElementById('acctEmail');
+  if (em && !em.value) em.value = localStorage.getItem('acct_email') || DEFAULT_ACCOUNT_EMAIL;
+  const u = authUser();
+  if (u) {
+    guest.style.display = 'none';
+    userBox.style.display = '';
+    st.textContent = '已登录 ' + (u.email || u.id) + (USE_NOTES_DB ? '（账号模式已启用）' : '（当前仍是公共模式，待切换）');
+    const admin = await isAdmin();
+    document.getElementById('acctRole').textContent = admin
+      ? '管理员：可查看并删除全部成员的记录'
+      : '普通成员：只能管理自己的记录';
+    document.getElementById('acctScope').style.display = admin ? '' : 'none';
+    document.getElementById('acctScopeSel').value = notesScopeAll() ? 'all' : 'mine';
+  } else {
+    guest.style.display = '';
+    userBox.style.display = 'none';
+    const anon = localStorage.getItem('supa_anon') === '1' && authUser();
+    st.textContent = anon
+      ? '本机身份（免注册）：可以发布，也能管理本机发布的记录；换设备就看不到这些了'
+      : (USE_NOTES_DB
+        ? '未登录（可以直接发布，会自动创建本机身份；登录后可在多台设备管理自己的记录）'
+        : '未登录（当前为公共模式，任何人发布的内容都在同一个空间里）');
+  }
+}
+const rememberEmail = e => { try { localStorage.setItem('acct_email', e); } catch (err) {} };
+const doLogin = async () => {
+  const email = document.getElementById('acctEmail').value.trim();
+  const pw = document.getElementById('acctPass').value;
+  if (!email || !pw) { toast('请填写邮箱和密码'); return; }
+  rememberEmail(email);
+  try { await authSignIn(email, pw); toast('登录成功'); document.getElementById('acctPass').value = ''; updateAcctUI(); await refreshCloudState(); }
+  catch (e) {
+    const m = String(e.message || '');
+    toast(m.indexOf('Invalid login') >= 0
+      ? '登录失败：账号不存在或密码不对。如果是第一次用，请点右边的「注册」'
+      : '登录失败：' + m, 7000);
+  }
+};
+const doSignup = async () => {
+  const email = document.getElementById('acctEmail').value.trim();
+  const pw = document.getElementById('acctPass').value;
+  if (!email || pw.length < 6) { toast('请填写邮箱，密码至少 6 位'); return; }
+  rememberEmail(email);
+  try {
+    const d = await authSignUp(email, pw);
+    if (d.access_token) { toast('注册成功，已登录'); document.getElementById('acctPass').value = ''; updateAcctUI(); }
+    else { toast('注册成功，请到邮箱点确认链接后再登录', 7000); }
+  } catch (e) { toast('注册失败：' + e.message, 6000); }
+};
+document.getElementById('btnLogin').addEventListener('click', doLogin);
+document.getElementById('btnSignup').addEventListener('click', doSignup);
+document.getElementById('btnLogout').addEventListener('click', () => {
+  authSignOut(); updateAcctUI(); refreshCloudState();
+  toast('已退出登录');
+});
+document.getElementById('btnMigrate').addEventListener('click', migrateCloudToAccount);
+document.getElementById('acctScopeSel').addEventListener('change', e => {
+  localStorage.setItem('notes_scope', e.target.value);
+  refreshCloudState().then(renderList);
+  toast(e.target.value === 'all' ? '已切换到「全部成员」视图' : '已切换回「只显示我的」');
+});
+
+/* ---------- 备份 / 导入 ---------- */
+$('#btnBackup').addEventListener('click', () => {
+  $('#amapKey').value = localStorage.getItem('amap_key') || '';
+  // 内置凭证不回显，仅当用户自定义过才显示
+  $('#cloudProviderSel').value = cloudProvider();
+  $('#supaUrl').value = localStorage.getItem('supa_url') || DEFAULT_SUPA_URL;
+  $('#supaKey').value = localStorage.getItem('supa_key') || '';
+  $('#supaBucket').value = localStorage.getItem('supa_bucket') || DEFAULT_SUPA_BUCKET;
+  $('#cosId').value = localStorage.getItem('cos_id') || '';
+  $('#cosKey').value = localStorage.getItem('cos_key') || '';
+  $('#cosBucket').value = localStorage.getItem('cos_bucket') || '';
+  $('#cosRegion').value = localStorage.getItem('cos_region') || '';
+  updateStorage();
+  updateAcctUI();
+  showPage('#backupPage');
+});
+$('#bBack').addEventListener('click', () => hidePage('#backupPage'));
+$('#cloudProviderSel').addEventListener('change', e => {
+  localStorage.setItem('cloud_provider', e.target.value);
+  updateVerTag();
+  toast('存储服务已切换为 ' + (e.target.value === 'supabase' ? 'Supabase' : '腾讯云 COS'), 2500);
+});
+$('#btnSaveSupa').addEventListener('click', () => {
+  const url = $('#supaUrl').value.trim().replace(/\/+$/, '');
+  const key = $('#supaKey').value.trim();
+  const bucket = $('#supaBucket').value.trim();
+  if (url && key && bucket) {
+    localStorage.setItem('supa_url', url);
+    localStorage.setItem('supa_key', key);
+    localStorage.setItem('supa_bucket', bucket);
+    localStorage.setItem('cloud_provider', 'supabase');
+    toast('Supabase 配置已保存，现在可以「发布内容」了');
+  } else {
+    toast('三项都要填：项目地址 / 公开密钥 / 存储桶', 3500);
+  }
+  refreshCloudState();
+});
+$('#btnSaveCos').addEventListener('click', () => {
+  const id = $('#cosId').value.trim(), key = $('#cosKey').value.trim();
+  const bucket = $('#cosBucket').value.trim(), region = $('#cosRegion').value.trim();
+  if (id && key && bucket && region) {
+    localStorage.setItem('cos_id', id);
+    localStorage.setItem('cos_key', key);
+    localStorage.setItem('cos_bucket', bucket);
+    localStorage.setItem('cos_region', region);
+    toast('云端配置已保存，现在可以「发布内容」了');
+  } else {
+    ['cos_id','cos_key','cos_bucket','cos_region'].forEach(k => localStorage.removeItem(k));
+    toast('四项需填写完整；已清空云端配置');
+  }
+});
+$('#btnSaveKey').addEventListener('click', () => {
+  const k = $('#amapKey').value.trim();
+  if (k) localStorage.setItem('amap_key', k); else localStorage.removeItem('amap_key');
+  toast('已保存，取当前位置时生效');
+});
+$('#btnExport').addEventListener('click', async () => {
+  if (!notes.length) { toast('还没有数据'); return; }
+  toast('正在打包（含图片视频），请稍等…', 5000);
+  const out = [];
+  for (const n of notes) {
+    const content = [];
+    for (const b of n.content) {
+      if (b.type === 'text' || b.type === 'loc') { content.push(b); continue; }
+      content.push({ type: b.type, data: await blobToDataURL(b.blob) });
+    }
+    out.push({ ...n, content, note: undefined, media: undefined });
+  }
+  const blob = new Blob([JSON.stringify({ app: 'venue_workbench_backup', ver: 2, exportedAt: Date.now(), notes: out })],
+    { type: 'application/json' });
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(blob);
+  a.download = '场地收集备份_' + new Date().toISOString().slice(0, 10) + '.json';
+  a.click();
+  setTimeout(() => URL.revokeObjectURL(a.href), 5000);
+  toast('备份已下载');
+});
+$('#btnImport').addEventListener('click', () => $('#importFile').click());
+$('#importFile').addEventListener('change', async e => {
+  const f = e.target.files[0]; if (!f) return;
+  try {
+    const data = JSON.parse(await f.text());
+    if (data.app !== 'venue_workbench_backup' && data.app !== 'venue_workbench') { toast('不是本应用的备份文件'); return; }
+    let cnt = 0;
+    for (const n of data.notes) {
+      const c = { ...n };
+      if (Array.isArray(n.content)) {
+        const content = [];
+        for (const b of n.content) {
+          if (b.type === 'text' || b.type === 'loc') content.push(b);
+          else content.push({ type: b.type, blob: await blobFromData(b.data) });
+        }
+        c.content = content;
+      } else {
+        const media = [];
+        for (const m of (n.media || [])) media.push({ type: m.type, blob: await blobFromData(m.data) });
+        c.media = media;
+      }
+      await dbPut(migrate(c)); cnt++;
+    }
+    await loadNotes(); toast('已导入 ' + cnt + ' 条记录');
+    hidePage('#backupPage');
+  } catch (err) { toast('导入失败：' + err.message); }
+  e.target.value = '';
+});
+async function updateStorage() {
+  try {
+    if (navigator.storage && navigator.storage.estimate) {
+      const est = await navigator.storage.estimate();
+      const mb = x => (x / 1048576).toFixed(1);
+      $('#storageInfo').textContent = '已用 ' + mb(est.usage) + ' MB / 可用约 ' + mb(est.quota) + ' MB · 共 ' + notes.length + ' 条记录';
+    }
+  } catch (e) {}
+}
+
+/* ---------- 页面切换 & 事件 ---------- */
+function showPage(sel) { $(sel).classList.add('show'); document.body.style.overflow = 'hidden'; }
+function hidePage(sel) { $(sel).classList.remove('show'); document.body.style.overflow = ''; }
+
+$('#btnAdd').addEventListener('click', () => openEdit(null));
+$('#searchInput').addEventListener('input', e => { curKeyword = e.target.value.trim(); renderList(); });
+$('#tabs').querySelectorAll('.tab').forEach(t => t.addEventListener('click', () => {
+  $('#tabs').querySelectorAll('.tab').forEach(x => x.classList.remove('active'));
+  t.classList.add('active'); curTab = t.dataset.tab; renderList();
+}));
+$('#modeSwitch').querySelectorAll('.mode').forEach(m => m.addEventListener('click', () => {
+  $('#modeSwitch').querySelectorAll('.mode').forEach(x => x.classList.remove('active'));
+  m.classList.add('active'); mode = m.dataset.mode; renderList();
+}));
+
+/* ---------- 启动 ---------- */
+(async () => {
+  await openDB();
+  await loadPublished();
+  // 单条分享模式：链接带 ?id=记录编号 时，只展示这一条（干净的分享落地页）
+  const shareId = new URLSearchParams(location.search).get('id');
+  if (shareId) {
+    mode = 'pub';
+    const tools = document.querySelector('.list-tools');
+    if (tools) tools.style.display = 'none';
+    const fl = document.getElementById('footLinks');
+    if (fl) fl.style.display = 'none';
+    const n = pubNotes.find(x => x.id === shareId);
+    if (n) {
+      detailId = shareId; detailList = pubNotes;
+      renderDetail(); showPage('#detailPage');
+      document.getElementById('dBack').style.display = 'none'; // 分享落地页不提供返回，看不到其他内容
+    } else {
+      toast('内容不存在或已被删除', 3000);
+    }
+    return;
+  }
+  await loadNotes();
+  if (pubNotes.length) {
+    // 站长浏览器（本地有记录或发布过）默认进「我的记录」；访客进「已发布」视图
+    const isOwner = notes.length > 0 || localStorage.getItem('shoudi_owner') === '1';
+    mode = isOwner ? 'mine' : 'pub';
+    $('#modeSwitch').querySelectorAll('.mode').forEach(x =>
+      x.classList.toggle('active', x.dataset.mode === mode));
+    if (!isOwner) toast('正在查看已发布内容', 2500);
+  }
+  updateVerTag();
+  renderList();
+})();
+</script>
+</body>
+</html>
