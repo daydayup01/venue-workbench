@@ -611,7 +611,7 @@ const USE_NOTES_DB = true;
 const DEFAULT_ACCOUNT_EMAIL = '510429074@qq.com';   // 默认账号邮箱（可在「数据管理」里改）
 const DEFAULT_SUPA_BUCKET = 'venue';
 // 静态模式：优先读取与页面同目录的 data.json，图片视频同源放在 media/ 下，不依赖任何云服务
-const STATIC_DATA = true;
+const STATIC_DATA = false;
 let db = null;
 const uid = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 8);
 // 发布者身份：谁在这个浏览器里发布的，谁就能在「已发布」里删除该记录
